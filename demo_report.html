@@ -1,115 +1,335 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es-AR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Calculation Report: tmppyqugnah</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; max-width: 900px; margin: 0 auto; padding: 20px; color: #333; }
-        h1, h2, h3 { color: #2c3e50; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-        th { background-color: #f4f6f8; }
-        .equation { background-color: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 20px; border-left: 4px solid #007bff; }
-        .equation-title { font-weight: bold; margin-bottom: 10px; }
-        .equation-expr { font-family: monospace; font-size: 1.1em; }
-        .result { margin-top: 10px; font-weight: bold; color: #28a745; }
-        .check { padding: 15px; border-radius: 5px; margin-bottom: 20px; }
-        .check.pass { background-color: #d4edda; border-left: 4px solid #28a745; }
-        .check.fail { background-color: #f8d7da; border-left: 4px solid #dc3545; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Memoria de cálculo: Cálculo de Eje a Torsión</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-alt: #f4f4f4;
+      --bg-subtle: #fafafa;
+      --fg: #000000;
+      --fg-muted: #555555;
+      --border: #bdbdbd;
+      --border-strong: #111111;
+      --pass-fg: #0f5132;
+      --fail-fg: #9b1c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --bg-alt: #121212;
+        --bg-subtle: #0a0a0a;
+        --fg: #ffffff;
+        --fg-muted: #a6a6a6;
+        --border: #484848;
+        --border-strong: #e8e8e8;
+        --pass-fg: #6fd39c;
+        --fail-fg: #f28b82;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      max-width: 900px;
+      padding: 24px 20px 36px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Georgia, "Liberation Serif", "Times New Roman", serif;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+    header {
+      border-bottom: 2px solid var(--border-strong);
+      padding-bottom: 10px;
+      margin-bottom: 24px;
+    }
+    .doc-kind {
+      font-family: "Courier New", "Liberation Mono", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fg-muted);
+    }
+    h1 {
+      margin: 4px 0 0;
+      font-size: 24px;
+    }
+    h2 {
+      margin: 26px 0 10px;
+      font-size: 18px;
+      border-bottom: 1px solid var(--border-strong);
+      padding-bottom: 4px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+      font-family: "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg-alt);
+      border-bottom: 2px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    tr:nth-child(even) td {
+      background: var(--bg-subtle);
+    }
+    .num {
+      text-align: right;
+      font-family: "Courier New", "Liberation Mono", monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    code {
+      font-family: "Courier New", "Liberation Mono", monospace;
+    }
+    .equation {
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+      break-inside: avoid;
+    }
+    .equation-title {
+      padding: 6px 10px;
+      background: var(--bg-alt);
+      border-bottom: 1px solid var(--border);
+      font-family: "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .equation-body {
+      padding: 10px 12px;
+    }
+    .equation-expr {
+      font-family: "Courier New", "Liberation Mono", monospace;
+      font-size: 14px;
+    }
+    .result {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      font-family: "Courier New", "Liberation Mono", monospace;
+      font-weight: 700;
+    }
+    .status-pass { color: var(--pass-fg); font-weight: 700; }
+    .status-fail { color: var(--fail-fg); font-weight: 700; }
+    footer {
+      margin-top: 32px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-family: "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif;
+      font-size: 12.5px;
+      color: var(--fg-muted);
+    }
+    @media print {
+      :root {
+        --bg: #ffffff;
+        --bg-alt: #f2f2f2;
+        --bg-subtle: #fafafa;
+        --fg: #000000;
+        --fg-muted: #444444;
+        --border: #999999;
+        --border-strong: #000000;
+        --pass-fg: #000000;
+        --fail-fg: #000000;
+      }
+      body { max-width: none; padding: 0; font-size: 10.5pt; }
+    }
+  </style>
 </head>
 <body>
+  <header>
+    <div class="doc-kind">MEMORIA DE CÁLCULO — ENGINEERING-CALCULATION-REPORT</div>
+    <h1>Cálculo de Eje a Torsión</h1>
+  </header>
 
-    <h1>tmppyqugnah</h1>
+  <h2>1. Variables</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Símbolo</th>
+        <th>Descripción</th>
+        <th class="num">Valor</th>
+        <th>Unidad</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+      <tr>
+        <td><code>P</code></td>
+        <td>Potencia transmitida</td>
+        <td class="num">
+          
+            15.0
+          
+        </td>
+        <td><code>kW</code></td>
+      </tr>
+      
+      <tr>
+        <td><code>n</code></td>
+        <td>Velocidad de rotación</td>
+        <td class="num">
+          
+            1450.0
+          
+        </td>
+        <td><code>rpm</code></td>
+      </tr>
+      
+      <tr>
+        <td><code>d</code></td>
+        <td>Diámetro del eje</td>
+        <td class="num">
+          
+            35.0
+          
+        </td>
+        <td><code>mm</code></td>
+      </tr>
+      
+      <tr>
+        <td><code>tau_adm</code></td>
+        <td>Tensión cortante admisible</td>
+        <td class="num">
+          
+            60.0
+          
+        </td>
+        <td><code>MPa</code></td>
+      </tr>
+      
+      <tr>
+        <td><code>omega</code></td>
+        <td>Velocidad angular</td>
+        <td class="num">
+          
+            954.1
+          
+        </td>
+        <td><code>rad/s</code></td>
+      </tr>
+      
+      <tr>
+        <td><code>T</code></td>
+        <td>Momento torsor</td>
+        <td class="num">
+          
+            15.72
+          
+        </td>
+        <td><code>N*m</code></td>
+      </tr>
+      
+      <tr>
+        <td><code>J</code></td>
+        <td>Momento polar de inercia</td>
+        <td class="num">
+          
+            1.473e+05
+          
+        </td>
+        <td><code>mm^4</code></td>
+      </tr>
+      
+      <tr>
+        <td><code>tau_max</code></td>
+        <td>Tensión cortante máxima</td>
+        <td class="num">
+          
+            1.868
+          
+        </td>
+        <td><code>MPa</code></td>
+      </tr>
+      
+    </tbody>
+  </table>
 
-    <h2>Variables</h2>
-    <table>
-        <tr>
-            <th>Symbol</th>
-            <th>Description</th>
-            <th>Value</th>
-            <th>Unit</th>
-        </tr>
-        
-        <tr>
-            <td><code>D</code></td>
-            <td>Diámetro interior</td>
-            <td>
-                
-                    52.5
-                
-            </td>
-            <td>mm</td>
-        </tr>
-        
-        <tr>
-            <td><code>Q</code></td>
-            <td>Caudal</td>
-            <td>
-                
-                    25.0
-                
-            </td>
-            <td>m^3/h</td>
-        </tr>
-        
-        <tr>
-            <td><code>A</code></td>
-            <td>Área de la sección transversal</td>
-            <td>
-                
-                    0.002165
-                
-            </td>
-            <td>m^2</td>
-        </tr>
-        
-        <tr>
-            <td><code>v</code></td>
-            <td>Velocidad del fluido</td>
-            <td>
-                
-                    3.208
-                
-            </td>
-            <td>m/s</td>
-        </tr>
-        
-    </table>
-
-    <h2>Calculations</h2>
-    
-    <div class="equation">
-        <div class="equation-title">Cálculo de Área</div>
-        <div class="equation-expr">A = 3.14159265 * D**2 / 4</div>
-        
-        
-        <div class="result">
-            &rarr; A = 0.002165 meter ** 2
-        </div>
-        
+  <h2>2. Desarrollo de ecuaciones</h2>
+  
+  <div class="equation">
+    <div class="equation-title">Velocidad Angular</div>
+    <div class="equation-body">
+      <div class="equation-expr">omega = 2 * 3.14159265 * n</div>
+      
+      <div class="result">
+        omega = 954.1 radian / second
+      </div>
+      
     </div>
-    
-    <div class="equation">
-        <div class="equation-title">Cálculo de Velocidad</div>
-        <div class="equation-expr">v = Q / A</div>
-        
-        
-        <div class="result">
-            &rarr; v = 3.208 meter / second
-        </div>
-        
+  </div>
+  
+  <div class="equation">
+    <div class="equation-title">Momento Polar de Inercia</div>
+    <div class="equation-body">
+      <div class="equation-expr">J = 3.14159265 * d**4 / 32</div>
+      
+      <div class="result">
+        J = 1.473e+05 millimeter ** 4
+      </div>
+      
     </div>
-    
-
-    <h2>Checks</h2>
-    
-    <div class="check fail">
-        <strong>vel_max</strong>: Verificación de velocidad máxima<br>
-        <code>v <= 3 m/s</code>
+  </div>
+  
+  <div class="equation">
+    <div class="equation-title">Momento Torsor</div>
+    <div class="equation-body">
+      <div class="equation-expr">T = P / omega</div>
+      
+      <div class="result">
+        T = 15.72 meter * newton
+      </div>
+      
     </div>
-    
+  </div>
+  
+  <div class="equation">
+    <div class="equation-title">Tensión Cortante Máxima</div>
+    <div class="equation-body">
+      <div class="equation-expr">tau_max = T * (d/2) / J</div>
+      
+      <div class="result">
+        tau_max = 1.868 megapascal
+      </div>
+      
+    </div>
+  </div>
+  
 
+  <h2>3. Verificaciones</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Identificador</th>
+        <th>Descripción</th>
+        <th>Expresión</th>
+        <th>Dictamen</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+      <tr>
+        <td><code>check_tension</code></td>
+        <td>La tensión máxima debe ser menor a la admisible</td>
+        <td><code>tau_max <= tau_adm</code></td>
+        <td class="status-pass">
+          CONFORME
+        </td>
+      </tr>
+      
+    </tbody>
+  </table>
+
+  <footer>
+    Generado por <code>engineering-calculation-report</code> (obra original dedicada al dominio público bajo CC0 1.0 Universal).
+  </footer>
 </body>
 </html>

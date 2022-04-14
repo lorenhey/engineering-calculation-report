@@ -1,295 +1,244 @@
 <!DOCTYPE html>
-<html lang="es-AR">
+<html lang="es-AR" data-theme-mode="system" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Engineering Calculation Report (ECR) - Memorias de Cálculo Industriales</title>
-  <meta name="description" content="Generador interactivo de memorias de cálculo de ingeniería con verificación dimensional SI, resolución topológica de dependencias en grafo acíclico dirigido (DAG) y formato normalizado Boxmark Leather.">
-
-  <!-- KaTeX for Beautiful Math Typography -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
-
-  <!-- Google Fonts & Font Awesome 6 -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-  <!-- Core Stylesheet -->
+  <title>engineering-calculation-report — Memorias de cálculo ejecutables</title>
+  <meta name="description" content="Herramienta de ingeniería para definir, calcular, verificar con análisis dimensional SI y documentar memorias de cálculo reproducibles.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='15' font-weight='bold' fill='%23fff'%3EECR%3C/text%3E%3C/svg%3E">
+  <script>
+    (function () {
+      var mode = "system";
+      try {
+        var saved = localStorage.getItem("ecr-theme-mode");
+        if (saved === "light" || saved === "dark" || saved === "system") mode = saved;
+      } catch (e) {}
+      var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var resolved = mode === "system" ? (dark ? "dark" : "light") : mode;
+      document.documentElement.dataset.themeMode = mode;
+      document.documentElement.dataset.theme = resolved;
+      document.documentElement.style.colorScheme = resolved;
+    })();
+  </script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-  <!-- Top App Bar -->
-  <header class="app-header">
-    <div class="brand-section">
-      <div class="brand-logo">
-        <i class="fa-solid fa-compass-drafting"></i>
-        <span>ECR</span>
+  <!-- Cabecera técnica sobria -->
+  <header class="site-header">
+    <div class="header-top">
+      <div class="site-identity">
+        <h1 class="site-title">engineering-calculation-report</h1>
+        <p class="site-tagline">Memorias de cálculo ejecutables, consistencia dimensional SI y grafo de dependencias</p>
       </div>
-      <span class="version-badge">v2.0.0</span>
-      <span class="org-tag">Boxmark Leather Argentina S.A. | Depto. de Ingeniería</span>
+
+      <div class="theme-switcher" role="group" aria-label="Tema visual">
+        <span class="theme-label">Tema:</span>
+        <button type="button" class="theme-btn active" data-theme-choice="system" aria-pressed="true">Sistema</button>
+        <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="false">Oscuro</button>
+        <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false">Claro</button>
+      </div>
     </div>
 
-    <div class="header-controls">
-      <div class="preset-selector-group">
-        <label for="preset-select"><i class="fa-solid fa-folder-open"></i> Proyecto:</label>
-        <select id="preset-select" class="preset-dropdown">
-          <!-- Populated dynamically via JS -->
-        </select>
+    <div class="toolbar-row">
+      <div class="project-picker">
+        <label for="preset-select">Proyecto:</label>
+        <select id="preset-select" class="native-select"></select>
+        <span id="checks-summary-badge" class="toolbar-status" aria-live="polite">Calculando...</span>
       </div>
 
-      <div id="checks-summary-badge" class="status-pill-badge pill-pass">
-        Calculando...
-      </div>
-
-      <div class="header-actions">
-        <button id="btn-print-report" class="btn-action btn-cyan" title="Imprimir o Exportar PDF oficial">
-          <i class="fa-solid fa-print"></i> Imprimir / PDF
-        </button>
-        <button id="btn-export-yaml" class="btn-action" title="Descargar definición del cálculo en YAML">
-          <i class="fa-solid fa-file-code"></i> YAML
-        </button>
-        <button id="btn-export-latex" class="btn-action" title="Exportar a documento LaTeX">
-          <i class="fa-solid fa-square-root-variable"></i> LaTeX
-        </button>
-        <button id="btn-reset-preset" class="btn-action" title="Restablecer valores originales">
-          <i class="fa-solid fa-rotate-left"></i>
-        </button>
+      <div class="toolbar-actions">
+        <button type="button" id="btn-print-report" class="btn-tool btn-primary">Imprimir / PDF</button>
+        <button type="button" id="btn-export-yaml" class="btn-tool">Exportar YAML</button>
+        <button type="button" id="btn-export-latex" class="btn-tool">Exportar LaTeX</button>
+        <button type="button" id="btn-reset-preset" class="btn-tool">Restablecer</button>
       </div>
     </div>
+
+    <nav class="section-nav" role="tablist" aria-label="Vistas del cálculo">
+      <button type="button" role="tab" aria-selected="true" aria-controls="tab-memoria" class="nav-tab-btn active" data-tab="tab-memoria">Memoria de cálculo</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-dag" class="nav-tab-btn" data-tab="tab-dag">Grafo de dependencias (DAG)</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-variables" class="nav-tab-btn" data-tab="tab-variables">Variables y unidades SI</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-yaml" class="nav-tab-btn" data-tab="tab-yaml">Definición YAML</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-teoria" class="nav-tab-btn" data-tab="tab-teoria">Referencia técnica y CLI</button>
+    </nav>
   </header>
 
-  <!-- Navigation Tabs -->
-  <nav class="navigation-bar">
-    <button class="nav-tab-btn active" data-tab="tab-memoria">
-      <i class="fa-solid fa-file-contract"></i> Memoria de Cálculo
-    </button>
-    <button class="nav-tab-btn" data-tab="tab-dag">
-      <i class="fa-solid fa-diagram-project"></i> Grafo de Dependencias (DAG)
-    </button>
-    <button class="nav-tab-btn" data-tab="tab-yaml">
-      <i class="fa-solid fa-code"></i> Editor YAML en Vivo
-    </button>
-    <button class="nav-tab-btn" data-tab="tab-variables">
-      <i class="fa-solid fa-table"></i> Variables & Unidades SI
-    </button>
-    <button class="nav-tab-btn" data-tab="tab-terminal">
-      <i class="fa-solid fa-terminal"></i> Terminal CLI ecr
-    </button>
-    <button class="nav-tab-btn" data-tab="tab-teoria">
-      <i class="fa-solid fa-book-open"></i> Tratado Teórico y Normativo
-    </button>
-  </nav>
-
-  <!-- Main Application Workspace -->
-  <main class="workspace-container">
-    
-    <!-- Left Sidebar: Quick Inputs -->
-    <aside class="sidebar-inputs">
-      <div class="sidebar-header">
-        <div class="sidebar-title">
-          <i class="fa-solid fa-sliders"></i> Variables de Entrada
-        </div>
-        <div class="sidebar-sub">
-          Modificá los parámetros para recalcular el proyecto al instante.
-        </div>
-      </div>
-      <div class="inputs-list" id="quick-inputs-container">
-        <!-- Input controls dynamically generated -->
-      </div>
+  <!-- Área principal: columna de entradas + vistas del modelo -->
+  <div class="page-body">
+    <aside class="params-sidebar" aria-label="Parámetros de entrada">
+      <fieldset class="params-fieldset">
+        <legend>Parámetros de entrada</legend>
+        <p class="params-help">Editá cualquier dato nominal para recalcular el grafo, las sustituciones y las verificaciones.</p>
+        <div id="quick-inputs-container" class="params-list"></div>
+      </fieldset>
     </aside>
 
-    <!-- Center/Right: Tab Contents -->
-    <div class="tab-content-area">
+    <main class="main-column">
 
-      <!-- TAB 1: FORMAL CALCULATION MEMORANDUM -->
-      <section id="tab-memoria" class="tab-pane active">
-        <div id="report-view-container">
-          <!-- Rendered dynamically matching Boxmark Leather format -->
-        </div>
+      <!-- VISTA 1: MEMORIA DE CÁLCULO -->
+      <section id="tab-memoria" class="tab-pane active" role="tabpanel">
+        <div id="report-view-container"></div>
       </section>
 
-      <!-- TAB 2: DAG DEPENDENCY GRAPH -->
-      <section id="tab-dag" class="tab-pane">
-        <div class="dag-view-wrapper">
-          <div class="yaml-toolbar">
-            <span style="font-size: 0.85rem; font-weight: 600; color: #94a3b8;">
-              <i class="fa-solid fa-network-wired"></i> Grafo Acíclico Dirigido (Kahn's Topological Sort)
-            </span>
-            <span style="font-size: 0.75rem; color: #64748b;">
-              Pasá el cursor para resaltar flujos o hacé clic para inspeccionar variables
-            </span>
-          </div>
-          <div id="dag-canvas-container" class="dag-canvas-container">
-            <!-- SVG rendered by DagRenderer -->
-          </div>
-          <div id="dag-node-detail">
-            <!-- Populated on node click -->
-          </div>
+      <!-- VISTA 2: GRAFO DE DEPENDENCIAS (DAG) -->
+      <section id="tab-dag" class="tab-pane" role="tabpanel" hidden>
+        <div class="panel-header">
+          <h2>Grafo acíclico dirigido (DAG)</h2>
+          <p class="panel-note">Pasá el cursor sobre un nodo para destacar sus dependencias directas o hacé clic para inspeccionar su trazabilidad.</p>
         </div>
+        <div id="dag-summary-bar" class="dag-summary-bar"></div>
+        <div id="dag-canvas-container" class="dag-canvas-container"></div>
+        <div id="dag-node-detail"></div>
       </section>
 
-      <!-- TAB 3: YAML LIVE EDITOR -->
-      <section id="tab-yaml" class="tab-pane">
-        <div class="yaml-editor-layout">
-          <div class="yaml-toolbar">
-            <span style="font-size: 0.85rem; font-weight: 600; color: #94a3b8;">
-              <i class="fa-solid fa-file-lines"></i> Especificación Declarativa del Proyecto (YAML)
-            </span>
-            <button id="btn-calculate-yaml" class="btn-action btn-cyan">
-              <i class="fa-solid fa-play"></i> Recalcular y Verificar desde YAML
-            </button>
-          </div>
-          <textarea id="yaml-editor-textarea" class="yaml-textarea" spellcheck="false"></textarea>
+      <!-- VISTA 3: VARIABLES Y UNIDADES SI -->
+      <section id="tab-variables" class="tab-pane" role="tabpanel" hidden>
+        <div class="panel-header">
+          <h2>Registro completo de variables y dimensiones SI</h2>
+          <p class="panel-note">Cada magnitud conserva su unidad declarada junto a su conversión a base SI y su vector dimensional [L, M, T, &Theta;].</p>
         </div>
-      </section>
-
-      <!-- TAB 4: VARIABLES & UNITS TABLE -->
-      <section id="tab-variables" class="tab-pane">
-        <div class="variables-table-container">
-          <table class="tech-table">
+        <div class="table-scroll">
+          <table class="data-table">
             <thead>
               <tr>
                 <th>Tipo</th>
                 <th>Símbolo</th>
-                <th>Descripción Física</th>
-                <th style="text-align: right;">Valor Actual</th>
+                <th>Descripción</th>
+                <th class="num-col">Valor</th>
                 <th>Unidad</th>
-                <th>Dimensión SI [L, M, T, Θ]</th>
-                <th>Fuente / Trazabilidad</th>
+                <th class="num-col">Equivalente SI</th>
+                <th>Dimensión [L, M, T, &Theta;]</th>
+                <th>Origen / Trazabilidad</th>
               </tr>
             </thead>
-            <tbody id="variables-table-body">
-              <!-- Populated dynamically -->
-            </tbody>
+            <tbody id="variables-table-body"></tbody>
           </table>
         </div>
       </section>
 
-      <!-- TAB 5: CLI TERMINAL EMULATOR -->
-      <section id="tab-terminal" class="tab-pane">
-        <div class="cli-terminal-window">
-          <div class="cli-titlebar">
-            <span class="cli-dot dot-red"></span>
-            <span class="cli-dot dot-yellow"></span>
-            <span class="cli-dot dot-green"></span>
-            <span style="margin-left: 0.5rem;"><i class="fa-solid fa-terminal"></i> ecr interactive console -- boxmark-node-01</span>
-          </div>
-          <div id="cli-output" class="cli-output-area">
-            <!-- Output log -->
-          </div>
-          <div class="cli-input-row">
-            <span class="cli-prompt-symbol">ecr&gt;</span>
-            <input type="text" id="cli-input" class="cli-text-input" placeholder="Escribí un comando ('help', 'demo steam', 'calculate', 'check', 'graph')..." autofocus>
-          </div>
+      <!-- VISTA 4: DEFINICIÓN YAML -->
+      <section id="tab-yaml" class="tab-pane" role="tabpanel" hidden>
+        <div class="panel-header">
+          <h2>Definición declarativa del cálculo (YAML)</h2>
+          <p class="panel-note">Modificá metadatos, variables, ecuaciones o criterios de verificación y recalculá directamente en el navegador.</p>
         </div>
+        <div class="yaml-controls">
+          <button type="button" id="btn-calculate-yaml" class="btn-tool btn-primary">Recalcular desde YAML</button>
+          <button type="button" id="btn-restore-yaml" class="btn-tool">Sincronizar con estado actual</button>
+        </div>
+        <div id="yaml-status" class="yaml-status" role="status" hidden></div>
+        <label for="yaml-editor-textarea" class="sr-only">Editor YAML del proyecto</label>
+        <textarea id="yaml-editor-textarea" class="yaml-textarea" spellcheck="false"></textarea>
       </section>
 
-      <!-- TAB 6: THEORETICAL TREATISE & NORMATIVE BACKGROUND -->
-      <section id="tab-teoria" class="tab-pane">
-        <article class="theory-article">
-          <h1 style="color: #fff; font-size: 1.8rem; font-weight: 800; margin-bottom: 0.5rem;">
-            Fundamentos de Ingeniería de Cálculo y Verificación Estructural
-          </h1>
-          <p style="color: var(--accent-cyan); font-weight: 600;">
-            Metodología analítica, resolución topológica de dependencias y normas de aplicación en Boxmark Leather Argentina S.A.
+      <!-- VISTA 5: REFERENCIA TÉCNICA Y CLI -->
+      <section id="tab-teoria" class="tab-pane" role="tabpanel" hidden>
+        <article class="reference-doc">
+          <h2>Referencia técnica y uso de la CLI</h2>
+          <p>
+            <code>engineering-calculation-report</code> unifica el cálculo numérico con su documentación técnica: las variables, ecuaciones, unidades SI y verificaciones residen en un mismo modelo declarativo, evitando transcripciones manuales entre planillas e informes.
           </p>
 
-          <div class="theory-callout">
-            <strong>Premisa Operativa:</strong> En plantas industriales de proceso continuo como Boxmark, el error humano en planillas de cálculo desvinculadas representa uno de los mayores riesgos operacionales. La formulación declarativa de cálculos desacopla las relaciones matemáticas de su representación visual, garantizando coherencia dimensional estricta en el Sistema Internacional (SI) y trazabilidad normativa auditable.
-          </div>
-
-          <h2>1. Resolución de Dependencias mediante Grafos Acíclicos Dirigidos (DAG)</h2>
+          <h3>1. Ordenamiento topológico y detección de ciclos</h3>
           <p>
-            Toda memoria de cálculo de ingeniería puede modelarse formalmente como un grafo dirigido \(G = (V, E)\), donde los vértices \(V\) representan variables físicas (datos de entrada o magnitudes calculadas) y las aristas dirigidas \(E\) denotan la dependencia funcional impuesta por una ecuación:
+            El modelo de cálculo se representa como un grafo dirigido <var>G</var> = (<var>V</var>, <var>E</var>), donde cada vértice es una variable y cada arista dirigida indica que una variable de salida depende funcionalmente de una entrada. Antes de evaluar expresiones, el motor aplica el <strong>algoritmo de Kahn</strong>:
           </p>
-          <p style="text-align: center; font-size: 1.1rem; color: #fff;">
-            $$v_i \xrightarrow{eq_k} v_j \iff v_j = f(\dots, v_i, \dots)$$
-          </p>
-          <p>
-            Para que el cálculo sea resoluble de manera determinista y secuencial, el grafo debe ser <em>acíclico</em> (sin ciclos de retroalimentación implícita que requieran métodos iterativos de punto fijo sin declarar). El motor <code>ECR</code> ejecuta el <strong>Algoritmo de Kahn</strong> para determinar el ordenamiento topológico lineal de cálculo:
-          </p>
-          <ol style="margin-left: 1.5rem; color: #cbd5e1; margin-bottom: 1rem;">
-            <li>Se calculan los grados de entrada (\(inDegree\)) de todos los nodos del proyecto.</li>
-            <li>Se encolan todos los nodos con \(inDegree = 0\) (variables de entrada puras).</li>
-            <li>Se extrae un nodo \(u\) de la cola y se añade al orden de ejecución.</li>
-            <li>Para cada arista saliente \(u \to v\), se decrementa \(inDegree(v)\). Si alcanza 0, \(v\) se agrega a la cola.</li>
-            <li>Si al vaciar la cola el número de nodos ordenados es menor que el total de vértices, el motor aborta la ejecución y reporta de inmediato las variables atrapadas en una <em>dependencia circular</em>.</li>
+          <ol>
+            <li>Calcula el grado de entrada de cada variable del proyecto.</li>
+            <li>Encola todas las variables de entrada puras (grado de entrada igual a cero).</li>
+            <li>Extrae nodos en secuencia, descuenta dependencias salientes y ordena las ecuaciones de forma determinista.</li>
+            <li>Si quedan nodos sin ordenar al vaciar la cola, interrumpe el cálculo e informa las variables involucradas en una dependencia circular.</li>
           </ol>
 
-          <h2>2. Transmisión Mecánica: Ejes a Torsión Pura (DIN 743 / Tresca)</h2>
+          <h3>2. Modelos de cálculo incluidos</h3>
+
+          <h4>2.1. Eje circular macizo a torsión pura (DIN 743 / Tresca)</h4>
           <p>
-            El momento torsor nominal transmitido por un eje circular macizo accionado por un motor eléctrico de potencia \(P\) y régimen \(n\) se determina mediante la cinemática rotacional:
+            A partir de la potencia nominal <var>P</var> y la velocidad de rotación <var>n</var>, el momento torsor y la tensión tangencial máxima en la fibra exterior de un eje de diámetro <var>d</var> se calculan como:
           </p>
-          <p style="text-align: center; font-size: 1.1rem; color: #fff;">
-            $$\omega = \frac{2 \pi n}{60} \quad \implies \quad T = \frac{P}{\omega}$$
-          </p>
-          <p>
-            Bajo torsión pura en régimen elástico lineal, la tensión tangencial máxima ocurre en la fibra externa (\(r = d/2\)). El momento polar de inercia para una sección cilíndrica maciza de diámetro \(d\) es:
-          </p>
-          <p style="text-align: center; font-size: 1.1rem; color: #fff;">
-            $$J = \frac{\pi d^4}{32} \quad \implies \quad \tau_{max} = \frac{T \cdot (d/2)}{J} = \frac{16 T}{\pi d^3}$$
-          </p>
-          <p>
-            El criterio de verificación exige que \(\tau_{max} \le \tau_{adm}\), donde \(\tau_{adm} = \tau_{yp} / S_f\) incorpora el coeficiente de seguridad industrial ante sobrecargas y fatiga.
+          <p class="ref-formula">
+            <var>&omega;</var> = 2&pi; &middot; <var>n</var>
+            &emsp;&emsp;
+            <var>T</var> = <span class="m-frac"><span class="m-num"><var>P</var></span><span class="m-den"><var>&omega;</var></span></span>
+            &emsp;&emsp;
+            <var>J</var> = <span class="m-frac"><span class="m-num">&pi; &middot; <var>d</var><sup>4</sup></span><span class="m-den">32</span></span>
+            &emsp;&emsp;
+            <var>&tau;</var><sub>max</sub> = <span class="m-frac"><span class="m-num"><var>T</var> &middot; (<var>d</var> / 2)</span><span class="m-den"><var>J</var></span></span> &le; <var>&tau;</var><sub>adm</sub>
           </p>
 
-          <h2>3. Cañerías de Vapor Saturado en Planta (ASME B31.1 / Boxmark)</h2>
+          <h4>2.2. Velocidad de circulación en cañería de vapor saturado (ASME B31.1)</h4>
           <p>
-            En los procesos de curtido y acondicionamiento térmico de cueros vacunos en Boxmark Leather, el suministro de vapor saturado a los bombos y túneles de secado debe garantizar velocidades de circulación acotadas para prevenir:
+            Para un caudal másico <var>m&#775;</var> y volumen específico <var>v</var><sub>esp</sub> en una cañería de diámetro interior <var>d</var><sub>int</sub> = <var>D</var><sub>ext</sub> &minus; 2<var>e</var>, se limita la velocidad media para controlar erosión y arrastre de condensado:
           </p>
-          <ul style="margin-left: 1.5rem; color: #cbd5e1; margin-bottom: 1rem;">
-            <li><strong>Golpes de ariete mecánicos:</strong> Condensación bifásica arrastrada a alta velocidad con riesgo de rotura de codos y válvulas.</li>
-            <li><strong>Erosión acelerada:</strong> Desgaste por impacto de microgotas en las paredes internas de tubos de acero al carbono (ASTM A106 Gr. B).</li>
-            <li><strong>Caídas de presión excesivas:</strong> Pérdida de entalpía y presión útil disponible en los puntos de consumo térmico.</li>
-          </ul>
-          <p>
-            Conforme a la norma ASME B31.1 (Power Piping), la velocidad del vapor saturado debe verificarse estrictamente bajo el límite superior de \(v_{max} = 30\,\text{m/s}\):
-          </p>
-          <p style="text-align: center; font-size: 1.1rem; color: #fff;">
-            $$v = \frac{\dot{m} \cdot v_g}{A} = \frac{4 \cdot Q_{vol}}{\pi d_{int}^2} \le 30\,\text{m/s}$$
+          <p class="ref-formula">
+            <var>Q</var><sub>vol</sub> = <var>m&#775;</var> &middot; <var>v</var><sub>esp</sub>
+            &emsp;&emsp;
+            <var>A</var> = <span class="m-frac"><span class="m-num">&pi; &middot; <var>d</var><sub>int</sub><sup>2</sup></span><span class="m-den">4</span></span>
+            &emsp;&emsp;
+            <var>v</var> = <span class="m-frac"><span class="m-num"><var>Q</var><sub>vol</sub></span><span class="m-den"><var>A</var></span></span> &le; <var>v</var><sub>adm</sub>
           </p>
 
-          <h2>4. Recipientes a Presión: Envolvente Cilíndrica (ASME Sección VIII Div. 1 UG-27)</h2>
+          <h4>2.3. Espesor mínimo de envolvente cilíndrica (ASME VIII Div. 1 UG-27)</h4>
           <p>
-            Para tanques y reactores cilíndricos sometidos a presión interna de diseño \(P\), la tensión circunferencial (\(\sigma_1\)) predomina sobre la longitudinal (\(\sigma_2 = \sigma_1 / 2\)). La fórmula de pared delgada corregida por la eficiencia de junta soldada (\(E\)) y la tensión admisible del material (\(S\)) establece el espesor mínimo requerido \(t_{req}\):
+            Para recipientes cilíndricos de pared delgada sometidos a presión interna manométrica <var>P</var> con radio interior <var>R</var>, tensión admisible <var>S</var>, eficiencia de junta soldada <var>E</var> y sobreespesor de corrosión <var>CA</var>:
           </p>
-          <p style="text-align: center; font-size: 1.1rem; color: #fff;">
-            $$t_{req} = \frac{P \cdot R}{S \cdot E - 0.6 P} + c$$
-          </p>
-          <p>
-            donde \(R\) es el radio interno, \(E\) es la eficiencia de radiografiado de soldadura (típicamente \(E = 0.85\) para radiografía por puntos) y \(c\) representa el sobreespesor de corrosión admisible durante la vida útil de diseño (habitualmente \(c = 1.5\,\text{mm}\) para fluidos levemente corrosivos en acero ASTM A516 Gr. 70). La condición de aceptación verifica que el espesor comercial adoptado \(t_{comercial} \ge t_{req}\).
+          <p class="ref-formula">
+            <var>t</var><sub>min</sub> = <span class="m-frac"><span class="m-num"><var>P</var> &middot; <var>R</var></span><span class="m-den"><var>S</var> &middot; <var>E</var> &minus; 0,6 &middot; <var>P</var></span></span> + <var>CA</var>
+            &emsp;&emsp;
+            <var>t</var><sub>com</sub> &ge; <var>t</var><sub>min</sub>
           </p>
 
-          <h2>5. Dinámica de Fluidos: Pérdidas de Carga (Darcy-Weisbach / Swamee-Jain)</h2>
+          <h4>2.4. Pérdida de carga y potencia hidráulica (Darcy-Weisbach / Swamee-Jain)</h4>
           <p>
-            En circuitos cerrados de recirculación de agua industrial y efluentes, la pérdida de energía por fricción se formula rigurosamente mediante la ecuación universal de Darcy-Weisbach:
+            En régimen turbulento (<var>Re</var> &gt; 4000), el factor de fricción <var>f</var> se aproxima explícitamente mediante Swamee-Jain y la pérdida de carga distribuida mediante Darcy-Weisbach:
           </p>
-          <p style="text-align: center; font-size: 1.1rem; color: #fff;">
-            $$h_f = f \cdot \frac{L}{D} \cdot \frac{v^2}{2g}$$
+          <p class="ref-formula">
+            <var>Re</var> = <span class="m-frac"><span class="m-num"><var>v</var> &middot; <var>D</var></span><span class="m-den"><var>&nu;</var></span></span>
+            &emsp;&emsp;
+            <var>f</var> = <span class="m-frac"><span class="m-num">0,25</span><span class="m-den">[log<sub>10</sub>((<var>&varepsilon;</var>/<var>D</var>)/3,7 + 5,74/<var>Re</var><sup>0,9</sup>)]<sup>2</sup></span></span>
+            &emsp;&emsp;
+            <var>h</var><sub>f</sub> = <var>f</var> &middot; <span class="m-frac"><span class="m-num"><var>L</var></span><span class="m-den"><var>D</var></span></span> &middot; <span class="m-frac"><span class="m-num"><var>v</var><sup>2</sup></span><span class="m-den">2<var>g</var></span></span>
+            &emsp;&emsp;
+            <var>P</var><sub>h</sub> = <var>&rho;</var> &middot; <var>g</var> &middot; <var>Q</var> &middot; <var>H</var><sub>man</sub>
           </p>
+
+          <h3>3. Paquete Python y línea de comandos (<code>ecr</code>)</h3>
           <p>
-            Para régimen turbulento (\(Re > 4000\)), el factor de fricción \(f\) depende de la rugosidad relativa \(\varepsilon / D\) y del número de Reynolds. La ecuación explícita de Swamee-Jain proporciona una aproximación con error inferior al 1% respecto de la ecuación implícita de Colebrook-White:
+            El repositorio incluye un motor Python con análisis dimensional mediante <code>pint</code>, álgebra simbólica con <code>sympy</code>, validación con <code>pydantic</code> y grafos con <code>networkx</code>. Uso local:
           </p>
-          <p style="text-align: center; font-size: 1.1rem; color: #fff;">
-            $$f = \frac{0.25}{\left[ \log_{10} \left( \frac{\varepsilon / D}{3.7} + \frac{5.74}{Re^{0.9}} \right) \right]^2}$$
-          </p>
-          <p>
-            Con este valor se evalúa la altura manométrica total \(H = H_g + h_f\) y la potencia hidráulica nominal demandada por el grupo de bombeo centrífugo:
-          </p>
-          <p style="text-align: center; font-size: 1.1rem; color: #fff;">
-            $$P_h = \frac{\rho \cdot g \cdot Q \cdot H}{1000} \quad [\text{kW}]$$
-          </p>
+          <pre class="code-block"><code>git clone https://github.com/lorenhey/engineering-calculation-report.git
+cd engineering-calculation-report
+pip install -e .
+
+ecr new mi_calculo
+ecr calculate examples/mechanical_torsion.yaml
+ecr report examples/mechanical_torsion.yaml --out memoria.html
+ecr demo
+
+python -m pytest</code></pre>
         </article>
       </section>
 
-    </div>
-  </main>
+    </main>
+  </div>
 
-  <!-- Application Logic Scripts -->
+  <!-- Pie de página y dedicación CC0 1.0 Universal -->
+  <footer class="site-footer">
+    <p>
+      <strong>Dominio público — CC0 1.0 Universal:</strong>
+      La obra original de este repositorio (código fuente, aplicación web, ejemplos y documentación) está dedicada al dominio público bajo
+      <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0 Universal</a>
+      (<a href="LICENSE">ver texto legal completo</a>).
+      <a href="https://github.com/lorenhey/engineering-calculation-report" target="_blank" rel="noopener noreferrer">Repositorio en GitHub</a>.
+    </p>
+    <p class="footer-deps">
+      Esta aplicación web no carga librerías ni fuentes externas. Las dependencias externas del paquete Python
+      (<code>pint</code>, <code>sympy</code>, <code>pydantic</code>, <code>typer</code>, <code>rich</code>, <code>jinja2</code>, <code>pyyaml</code>, <code>networkx</code>)
+      conservan sus licencias originales.
+    </p>
+  </footer>
+
   <script src="js/ecr-presets.js"></script>
   <script src="js/ecr-engine.js"></script>
   <script src="js/dag-renderer.js"></script>

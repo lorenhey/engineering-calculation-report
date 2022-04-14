@@ -1,27 +1,93 @@
 /**
- * engineering-calculation-report (ECR) - Main Web Application Controller
- * Handles UI interactions, reactive inputs, tabs, presets, KaTeX rendering,
- * interactive DAG graph, YAML project editor, and simulated ecr CLI.
+ * engineering-calculation-report (ECR) — Web Application Controller
+ * Manages theme switching (System/Dark/Light), reactive parameter inputs,
+ * calculation memorandum rendering, DAG inspection, YAML editing, and exports.
+ * Dedicated to the Public Domain under CC0 1.0 Universal.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
+  /* ------------------------------------------------------------------------
+     THEME CONTROLLER (Default: System; Classic Black/White Dark & Light)
+     ------------------------------------------------------------------------ */
+  const THEME_STORAGE_KEY = "ecr-theme-mode";
+  const themeButtons = document.querySelectorAll("[data-theme-choice]");
+  const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function getSavedThemeMode() {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark" || saved === "system") {
+        return saved;
+      }
+    } catch (_) {
+      // Ignore storage restrictions
+    }
+    return "system";
+  }
+
+  function applyTheme(mode, persist = false) {
+    const resolved =
+      mode === "system" ? (systemDarkQuery.matches ? "dark" : "light") : mode;
+
+    document.documentElement.dataset.themeMode = mode;
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.style.colorScheme = resolved;
+
+    if (persist) {
+      try {
+        if (mode === "system") {
+          localStorage.removeItem(THEME_STORAGE_KEY);
+        } else {
+          localStorage.setItem(THEME_STORAGE_KEY, mode);
+        }
+      } catch (_) {
+        // Ignore storage restrictions
+      }
+    }
+
+    themeButtons.forEach((btn) => {
+      const isCurrent = btn.dataset.themeChoice === mode;
+      btn.classList.toggle("active", isCurrent);
+      btn.setAttribute("aria-pressed", String(isCurrent));
+    });
+  }
+
+  themeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      applyTheme(btn.dataset.themeChoice, true);
+    });
+  });
+
+  if (typeof systemDarkQuery.addEventListener === "function") {
+    systemDarkQuery.addEventListener("change", () => {
+      if ((document.documentElement.dataset.themeMode || "system") === "system") {
+        applyTheme("system", false);
+      }
+    });
+  }
+
+  applyTheme(getSavedThemeMode(), false);
+
+  /* ------------------------------------------------------------------------
+     APPLICATION STATE & DOM REFERENCES
+     ------------------------------------------------------------------------ */
   let currentPresetKey = "mechanical_torsion";
   let activeProject = JSON.parse(JSON.stringify(ECR_PRESETS[currentPresetKey]));
   let engine = new EcrEngine(activeProject);
   let dagRenderer = null;
 
-  // Cache DOM elements
   const presetSelect = document.getElementById("preset-select");
   const quickInputsContainer = document.getElementById("quick-inputs-container");
   const reportContainer = document.getElementById("report-view-container");
   const dagContainer = document.getElementById("dag-canvas-container");
+  const dagSummary = document.getElementById("dag-summary-bar");
   const nodeDetailPanel = document.getElementById("dag-node-detail");
   const yamlEditorTextarea = document.getElementById("yaml-editor-textarea");
+  const yamlStatusEl = document.getElementById("yaml-status");
   const btnCalculateYaml = document.getElementById("btn-calculate-yaml");
+  const btnRestoreYaml = document.getElementById("btn-restore-yaml");
   const variablesTableBody = document.getElementById("variables-table-body");
-  const checksBadgeCount = document.getElementById("checks-summary-badge");
-  const cliTerminalInput = document.getElementById("cli-input");
-  const cliTerminalOutput = document.getElementById("cli-output");
+  const checksSummaryEl = document.getElementById("checks-summary-badge");
 
   // Initialize DAG Renderer
   if (dagContainer) {
@@ -34,11 +100,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // Populate presets dropdown
   if (presetSelect) {
     presetSelect.innerHTML = "";
-    Object.keys(ECR_PRESETS).forEach(key => {
+    Object.keys(ECR_PRESETS).forEach((key) => {
       const p = ECR_PRESETS[key];
       const opt = document.createElement("option");
       opt.value = key;
-      opt.textContent = `${p.title} (${p.standard.split("/")[0].trim()})`;
+      const stdShort = p.standard.split("/")[0].trim();
+      opt.textContent = p.title.includes(stdShort) ? p.title : `${p.title} (${stdShort})`;
       if (key === currentPresetKey) opt.selected = true;
       presetSelect.appendChild(opt);
     });
@@ -48,29 +115,35 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Tab switching logic
+  // Navigation Tabs
   const tabButtons = document.querySelectorAll(".nav-tab-btn");
   const tabPanes = document.querySelectorAll(".tab-pane");
 
-  tabButtons.forEach(btn => {
-    btn.addEventListener("click", () => {
-      const targetId = btn.dataset.tab;
-      tabButtons.forEach(b => b.classList.remove("active"));
-      tabPanes.forEach(p => p.classList.remove("active"));
+  function activateTab(targetId) {
+    tabButtons.forEach((b) => {
+      const active = b.dataset.tab === targetId;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    tabPanes.forEach((p) => {
+      const active = p.id === targetId;
+      p.classList.toggle("active", active);
+      p.hidden = !active;
+    });
+    if (targetId === "tab-dag" && dagRenderer && engine) {
+      dagRenderer.render(engine);
+    }
+  }
 
-      btn.classList.add("active");
-      const targetPane = document.getElementById(targetId);
-      if (targetPane) {
-        targetPane.classList.add("active");
-        if (targetId === "tab-dag" && dagRenderer && engine) {
-          setTimeout(() => dagRenderer.render(engine), 50);
-        }
-      }
+  tabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activateTab(btn.dataset.tab);
     });
   });
 
   // Action Buttons
   document.getElementById("btn-print-report")?.addEventListener("click", () => {
+    activateTab("tab-memoria");
     window.print();
   });
 
@@ -92,488 +165,791 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Load a preset project
+  if (btnRestoreYaml) {
+    btnRestoreYaml.addEventListener("click", () => {
+      syncYamlEditor();
+      setYamlStatus("Definición sincronizada con el modelo activo.", "info");
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     CORE CALCULATION & REACTIVE RENDERING
+     ------------------------------------------------------------------------ */
   function loadPreset(presetKey) {
+    if (!ECR_PRESETS[presetKey]) return;
     currentPresetKey = presetKey;
     activeProject = JSON.parse(JSON.stringify(ECR_PRESETS[presetKey]));
     engine = new EcrEngine(activeProject);
+    if (nodeDetailPanel) nodeDetailPanel.innerHTML = "";
+    if (dagRenderer) dagRenderer.selectedNodeId = null;
     recalculateAll();
     syncYamlEditor();
-    if (cliTerminalOutput) {
-      appendCliMessage(`Proyecto cargado: [${activeProject.title}] (${activeProject.revision})`, "sys");
-    }
+    setYamlStatus("", "");
   }
 
-  // Recalculate everything and update UI components
   function recalculateAll() {
-    const success = engine.calculate();
+    engine.calculate();
     renderQuickInputs();
     renderReportView();
     renderVariablesTable();
-    updateChecksBadge();
+    updateChecksSummary();
+    renderDagSection();
+  }
 
+  function recalculateWithoutRebuildingInputs() {
+    engine.calculate();
+    renderReportView();
+    renderVariablesTable();
+    updateChecksSummary();
+    renderDagSection();
+    syncYamlEditor();
+  }
+
+  function renderDagSection() {
+    if (dagSummary) {
+      const nodeCount = engine.graph.nodes.length;
+      const edgeCount = engine.graph.edges.length;
+      const orderText =
+        engine.executionOrder.length > 0
+          ? engine.executionOrder
+              .map((eqId) => engine.equations[eqId]?.output_var || eqId)
+              .join(" → ")
+          : "—";
+      dagSummary.innerHTML = `
+        <span><strong>Nodos:</strong> ${nodeCount}</span>
+        <span><strong>Aristas:</strong> ${edgeCount}</span>
+        <span><strong>Orden topológico (Kahn):</strong> <code>${escapeHtml(orderText)}</code></span>
+      `;
+    }
     if (dagRenderer) {
       dagRenderer.render(engine);
-    }
-
-    if (window.renderMathInElement) {
-      try {
-        window.renderMathInElement(document.body, {
-          delimiters: [
-            { left: "$$", right: "$$", display: true },
-            { left: "$", right: "$", display: false },
-            { left: "\\[", right: "\\]", display: true },
-            { left: "\\(", right: "\\)", display: false }
-          ],
-          throwOnError: false
-        });
-      } catch (e) {
-        console.warn("KaTeX auto-render error:", e);
+      if (dagRenderer.selectedNodeId && engine.variables[dagRenderer.selectedNodeId]) {
+        showNodeDetail(
+          dagRenderer.selectedNodeId,
+          engine.variables[dagRenderer.selectedNodeId],
+          engine
+        );
       }
     }
   }
 
-  // Quick inputs sidebar
+  /* ------------------------------------------------------------------------
+     LEFT PARAMETER SIDEBAR (NATIVE CONTROLS)
+     ------------------------------------------------------------------------ */
   function renderQuickInputs() {
     if (!quickInputsContainer) return;
     quickInputsContainer.innerHTML = "";
 
-    const inputs = Object.values(engine.variables).filter(v => v.tipo === "entrada");
+    const inputs = Object.values(engine.variables).filter((v) => v.tipo === "entrada");
 
-    inputs.forEach(v => {
-      const group = document.createElement("div");
-      group.className = "input-control-card";
+    inputs.forEach((v) => {
+      const row = document.createElement("div");
+      row.className = "param-row";
 
-      const unitLabel = UnitRegistry.getUnitInfo(v.unidad).label || v.unidad;
+      const uInfo = UnitRegistry.getUnitInfo(v.unidad);
+      const unitLabel = uInfo.label && uInfo.label !== "—" ? uInfo.label : "adim.";
+      const inputId = `input-${v.simbolo}`;
 
-      group.innerHTML = `
-        <div class="input-card-header">
-          <span class="input-symbol">${v.simbolo}</span>
-          <span class="input-unit">[${unitLabel}]</span>
+      row.innerHTML = `
+        <div class="param-label-row">
+          <label for="${escapeHtml(inputId)}" class="param-symbol">${MathFormatter.formatSymbolHtml(v.simbolo)}</label>
+          <span class="param-code">${escapeHtml(v.simbolo)}</span>
         </div>
-        <div class="input-card-desc" title="${v.descripcion}">${v.descripcion}</div>
-        <div class="input-card-field">
-          <input type="number" step="any" class="input-number-field" id="input-${v.simbolo}" value="${v.current_value}">
-          <span class="input-field-unit">${unitLabel}</span>
+        <div class="param-desc">${escapeHtml(v.descripcion)}</div>
+        <div class="param-control">
+          <input
+            type="number"
+            step="any"
+            class="param-input"
+            id="${escapeHtml(inputId)}"
+            value="${v.current_value !== null ? v.current_value : ""}"
+          >
+          <span class="param-unit">${escapeHtml(unitLabel)}</span>
         </div>
-        ${v.fuente ? `<div class="input-card-source"><i class="fa-solid fa-tag"></i> ${v.fuente}</div>` : ""}
+        ${v.fuente ? `<div class="param-source">Fuente: ${escapeHtml(v.fuente)}</div>` : ""}
       `;
 
-      const numInput = group.querySelector(".input-number-field");
+      const numInput = row.querySelector(".param-input");
       numInput.addEventListener("input", (e) => {
         const val = parseFloat(e.target.value);
-        if (!isNaN(val)) {
+        if (!Number.isNaN(val)) {
           engine.setVariableValue(v.simbolo, val);
-          // Recalculate only equations and checks without rebuilding the input cards
-          engine.calculate();
-          renderReportView();
-          renderVariablesTable();
-          updateChecksBadge();
-          if (dagRenderer) dagRenderer.render(engine);
-          syncYamlEditor();
-
-          if (window.renderMathInElement) {
-            window.renderMathInElement(reportContainer, {
-              delimiters: [
-                { left: "$$", right: "$$", display: true },
-                { left: "$", right: "$", display: false }
-              ],
-              throwOnError: false
-            });
-          }
+          recalculateWithoutRebuildingInputs();
         }
       });
 
-      quickInputsContainer.appendChild(group);
+      quickInputsContainer.appendChild(row);
     });
   }
 
-  // Formal Boxmark Printable Calculation Memorandum
+  /* ------------------------------------------------------------------------
+     FORMAL CALCULATION MEMORANDUM VIEW
+     ------------------------------------------------------------------------ */
   function renderReportView() {
     if (!reportContainer) return;
 
     const p = engine.project;
-    const allChecksPass = engine.checks.every(c => c.is_pass);
+    const hasErrors = engine.errors.length > 0;
+    const hasChecks = engine.checks.length > 0;
+    const allChecksPass = !hasErrors && hasChecks && engine.checks.every((c) => c.is_pass);
 
-    let html = `
-      <div class="memoria-boxmark-document" id="printable-memorandum">
-        <!-- HEADER FORMAL BOXMARK LEATHER S.A. -->
-        <header class="doc-header-boxmark">
-          <div class="header-brand-block">
-            <div class="brand-logo-area">
-              <span class="brand-logo-badge"><i class="fa-solid fa-microchip"></i> BOXI ECR</span>
-              <span class="brand-org-name">BOXMARK LEATHER ARGENTINA S.A.</span>
-            </div>
-            <div class="brand-dept-name">DEPARTAMENTO DE INGENIERÍA Y MANTENIMIENTO INDUSTRIAL</div>
-          </div>
-          <div class="header-meta-table">
-            <div class="meta-row"><span class="meta-lbl">DOCUMENTO:</span><span class="meta-val">MEMORIA DE CÁLCULO TÉCNICA</span></div>
-            <div class="meta-row"><span class="meta-lbl">PROYECTO:</span><span class="meta-val">${p.project || "Planta Industrial"}</span></div>
-            <div class="meta-row"><span class="meta-lbl">CÓDIGO:</span><span class="meta-val">ECR-${p.id.toUpperCase()}-2026</span></div>
-            <div class="meta-row"><span class="meta-lbl">REVISIÓN:</span><span class="meta-val">${p.revision || "Rev. 00"}</span></div>
-            <div class="meta-row"><span class="meta-lbl">FECHA:</span><span class="meta-val">${p.date || "2026-10-19"}</span></div>
-            <div class="meta-row"><span class="meta-lbl">ESTADO:</span><span class="meta-val ${allChecksPass ? 'text-success' : 'text-danger'}"><strong>${allChecksPass ? 'APROBADO' : 'OBSERVADO / RECHAZADO'}</strong></span></div>
-          </div>
-        </header>
+    const statusText = hasErrors
+      ? "ERROR DE CÁLCULO"
+      : !hasChecks
+        ? "SIN VERIFICACIONES"
+        : allChecksPass
+          ? "CONFORME"
+          : "NO CONFORME";
+    const statusClass = hasErrors
+      ? "status-fail"
+      : allChecksPass
+        ? "status-pass"
+        : hasChecks
+          ? "status-fail"
+          : "";
 
-        <!-- PORTADA / TÍTULO -->
-        <div class="doc-title-section">
-          <div class="doc-discipline-tag">${p.discipline}</div>
-          <h1 class="doc-title">${p.title}</h1>
-          <div class="doc-standard-ref"><i class="fa-solid fa-book-bookmark"></i> Marco Normativo: <strong>${p.standard}</strong></div>
-          <p class="doc-objective">${p.description}</p>
+    const errorBlock = hasErrors
+      ? `
+        <div class="memo-error-box" role="alert">
+          <strong>Errores detectados durante la evaluación:</strong>
+          <ul>
+            ${engine.errors.map((e) => `<li>${escapeHtml(e)}</li>`).join("")}
+          </ul>
+        </div>
+      `
+      : "";
+
+    const warningBlock =
+      engine.warnings.length > 0
+        ? `
+          <div class="memo-warning-box">
+            <strong>Advertencias dimensionales:</strong>
+            <ul>
+              ${engine.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}
+            </ul>
+          </div>
+        `
+        : "";
+
+    const inputVars = Object.values(engine.variables).filter((v) => v.tipo === "entrada");
+
+    const html = `
+      <article class="memo-sheet" id="printable-memorandum">
+        <!-- CAJETÍN DE ENCABEZADO TÉCNICO -->
+        <div class="table-scroll">
+        <table class="title-block-table" aria-label="Metadatos del documento">
+          <tbody>
+            <tr>
+              <td class="tb-org" rowspan="3" colspan="2">
+                <div class="tb-doc-type">MEMORIA DE CÁLCULO DE INGENIERÍA</div>
+                <div class="tb-title">${escapeHtml(p.title)}</div>
+                <div class="tb-subtitle">${escapeHtml(p.organization || "Engineering Calculation Report")}</div>
+              </td>
+              <th scope="row">Código</th>
+              <td class="mono-cell">ECR-${escapeHtml((p.id || "CALC").toUpperCase())}</td>
+            </tr>
+            <tr>
+              <th scope="row">Revisión</th>
+              <td class="mono-cell">${escapeHtml(p.revision || "Rev. 00")}</td>
+            </tr>
+            <tr>
+              <th scope="row">Fecha</th>
+              <td class="mono-cell">${escapeHtml(p.date || "—")}</td>
+            </tr>
+            <tr>
+              <th scope="row">Proyecto</th>
+              <td>${escapeHtml(p.project || "—")}</td>
+              <th scope="row">Disciplina</th>
+              <td>${escapeHtml(p.discipline || "—")}</td>
+            </tr>
+            <tr>
+              <th scope="row">Norma / Criterio</th>
+              <td>${escapeHtml(p.standard || "—")}</td>
+              <th scope="row">Estado</th>
+              <td class="tb-status ${statusClass}">${statusText}</td>
+            </tr>
+          </tbody>
+        </table>
         </div>
 
-        <!-- 1. HIPÓTESIS Y SUPUESTOS DE CÁLCULO -->
-        <section class="doc-section">
-          <h2 class="section-title"><span class="sec-num">1.0</span> Hipótesis y Supuestos de Diseño</h2>
-          <div class="assumptions-list">
-            ${(p.assumptions || []).map(a => `
-              <div class="assumption-item">
-                <span class="assumption-badge">${a.id}</span>
-                <span class="assumption-text">${a.desc}</span>
-              </div>
-            `).join("")}
-          </div>
+        <p class="memo-abstract">${escapeHtml(p.description || "")}</p>
+
+        ${errorBlock}
+        ${warningBlock}
+
+        <!-- 1. HIPÓTESIS Y SUPUESTOS -->
+        <section class="memo-section">
+          <h2>1. Hipótesis y supuestos de cálculo</h2>
+          ${
+            (p.assumptions || []).length > 0
+              ? `
+                <table class="memo-table assumptions-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 10%;">Código</th>
+                      <th>Descripción del supuesto</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${p.assumptions
+                      .map(
+                        (a) => `
+                        <tr>
+                          <td class="mono-cell"><strong>${escapeHtml(a.id)}</strong></td>
+                          <td>${escapeHtml(a.desc)}</td>
+                        </tr>
+                      `
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
+              `
+              : `<p class="muted-note">No se declararon hipótesis explícitas en esta definición.</p>`
+          }
         </section>
 
-        <!-- 2. PARÁMETROS Y VARIABLES DE ENTRADA -->
-        <section class="doc-section">
-          <h2 class="section-title"><span class="sec-num">2.0</span> Parámetros y Datos Nominales de Entrada</h2>
-          <table class="doc-table">
-            <thead>
-              <tr>
-                <th style="width: 12%;">Símbolo</th>
-                <th style="width: 44%;">Descripción del Parámetro</th>
-                <th style="width: 14%; text-align: right;">Valor</th>
-                <th style="width: 12%;">Unidad</th>
-                <th style="width: 18%;">Fuente / Referencia</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${Object.values(engine.variables).filter(v => v.tipo === "entrada").map(v => `
+        <!-- 2. PARÁMETROS DE ENTRADA -->
+        <section class="memo-section">
+          <h2>2. Parámetros y datos nominales de entrada</h2>
+          <div class="table-scroll">
+            <table class="memo-table">
+              <thead>
                 <tr>
-                  <td><code class="symbol-code">${v.simbolo}</code></td>
-                  <td>${v.descripcion}</td>
-                  <td style="text-align: right; font-weight: 600;">${Number(v.current_value).toLocaleString("es-AR", { maximumFractionDigits: 3 })}</td>
-                  <td>${UnitRegistry.getUnitInfo(v.unidad).label || v.unidad}</td>
-                  <td class="text-muted"><small>${v.fuente || "Dato de diseño"}</small></td>
+                  <th>Símbolo</th>
+                  <th>Descripción del parámetro</th>
+                  <th class="num-col">Valor</th>
+                  <th>Unidad</th>
+                  <th class="num-col">Valor SI base</th>
+                  <th>Fuente / Trazabilidad</th>
                 </tr>
-              `).join("")}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                ${inputVars
+                  .map((v) => {
+                    const uInfo = UnitRegistry.getUnitInfo(v.unidad);
+                    const uLbl = uInfo.label || v.unidad || "—";
+                    const siLbl = uInfo.baseLabel || "";
+                    const siDisplay =
+                      v.si_value !== null && v.si_value !== undefined
+                        ? `${formatEngineeringNumberHtml(v.si_value, 4)}${siLbl && siLbl !== "—" ? " " + escapeHtml(siLbl) : ""}`
+                        : "—";
+                    return `
+                      <tr>
+                        <td class="sym-cell">${MathFormatter.formatSymbolHtml(v.simbolo)} <span class="sym-raw">(${escapeHtml(v.simbolo)})</span></td>
+                        <td>${escapeHtml(v.descripcion)}</td>
+                        <td class="num-cell">${formatEngineeringNumberHtml(v.current_value, 4)}</td>
+                        <td class="unit-cell">${escapeHtml(uLbl)}</td>
+                        <td class="num-cell muted-num">${siDisplay}</td>
+                        <td class="source-cell">${escapeHtml(v.fuente || "Dato de proyecto")}</td>
+                      </tr>
+                    `;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
         </section>
 
-        <!-- 3. DESARROLLO MATEMÁTICO Y SUSTITUCIÓN NUMÉRICA PASO A PASO -->
-        <section class="doc-section">
-          <h2 class="section-title"><span class="sec-num">3.0</span> Desarrollo Analítico y Sustitución Numérica</h2>
-          <p class="section-instruction">
-            Las ecuaciones son evaluadas en secuencia topológica libre de ciclos conforme a la formulación dimensional del SI:
+        <!-- 3. DESARROLLO ANALÍTICO Y SUSTITUCIÓN NUMÉRICA -->
+        <section class="memo-section">
+          <h2>3. Desarrollo analítico y sustitución numérica</h2>
+          <p class="section-lead">
+            Evaluación en orden topológico libre de ciclos (algoritmo de Kahn) con normalización interna al Sistema Internacional (SI).
           </p>
-          <div class="equations-flow-container">
-            ${engine.executionOrder.map((eqId, idx) => {
-              const eq = engine.equations[eqId];
-              const outVar = engine.variables[eq.output_var];
-              const unitLabel = UnitRegistry.getUnitInfo(outVar.unidad).label || outVar.unidad;
-              const valFormatted = Number(outVar.current_value).toLocaleString("es-AR", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 4
-              });
+          <div class="equations-list">
+            ${engine.executionOrder
+              .map((eqId, idx) => {
+                const eq = engine.equations[eqId];
+                const outVar = engine.variables[eq.output_var];
+                const uInfo = UnitRegistry.getUnitInfo(outVar.unidad);
+                const unitLabel = uInfo.label && uInfo.label !== "—" ? uInfo.label : "";
+                const baseLabel = uInfo.baseLabel && uInfo.baseLabel !== "—" ? uInfo.baseLabel : "";
+                const showSiEquiv =
+                  Math.abs(uInfo.factor - 1.0) > 1e-12 &&
+                  outVar.si_value !== null &&
+                  outVar.si_value !== undefined;
+                const formulaHtml = eq.html_formula
+                  ? eq.html_formula
+                  : MathFormatter.formatExpressionHtml(eq.expresion);
 
-              return `
-                <div class="equation-calc-card">
-                  <div class="eq-header">
-                    <span class="eq-step-tag">Paso 3.${idx + 1}</span>
-                    <span class="eq-name">${eq.nombre}</span>
-                    <span class="eq-out-tag">Resultado: ${outVar.simbolo}</span>
-                  </div>
-                  <div class="eq-latex-substitution">
-                    $$${eq.latex_formula}$$
-                  </div>
-                  <div class="eq-subst-eval">
-                    <div class="eval-line">
-                      <span class="eval-label">Sustitución y Resultado:</span>
-                      <span class="eval-math">$$${outVar.simbolo} = ${valFormatted} \\; \\text{${unitLabel}}$$</span>
+                return `
+                  <div class="eq-block">
+                    <div class="eq-block-head">
+                      <span class="eq-step">3.${idx + 1}</span>
+                      <span class="eq-title">${escapeHtml(eq.nombre || eq.id)}</span>
+                      <span class="eq-target-id">Salida: <code>${escapeHtml(outVar.simbolo)}</code></span>
                     </div>
+                    <dl class="eq-derivation">
+                      <div class="eq-row">
+                        <dt>Fórmula</dt>
+                        <dd class="math-line math-symbolic">${formulaHtml}</dd>
+                      </div>
+                      ${
+                        eq.substitution_html
+                          ? `
+                            <div class="eq-row">
+                              <dt>Sustitución</dt>
+                              <dd class="math-line math-subst">${eq.substitution_html.declared}</dd>
+                            </div>
+                          `
+                          : ""
+                      }
+                      ${
+                        eq.substitution_html && eq.substitution_html.si
+                          ? `
+                            <div class="eq-row">
+                              <dt>En SI base</dt>
+                              <dd class="math-line math-subst-si">${eq.substitution_html.si}</dd>
+                            </div>
+                          `
+                          : ""
+                      }
+                      <div class="eq-row eq-row-result">
+                        <dt>Resultado</dt>
+                        <dd class="math-line math-result">
+                          <strong>${MathFormatter.formatSymbolHtml(outVar.simbolo)} = ${formatEngineeringNumberHtml(outVar.current_value, 4)}${unitLabel ? ` <span class="m-unit">${escapeHtml(unitLabel)}</span>` : ""}</strong>
+                          ${
+                            showSiEquiv
+                              ? `<span class="si-equiv">(${formatEngineeringNumberHtml(outVar.si_value, 4)}${baseLabel ? " " + escapeHtml(baseLabel) : ""} SI)</span>`
+                              : ""
+                          }
+                        </dd>
+                      </div>
+                    </dl>
                   </div>
-                </div>
-              `;
-            }).join("")}
+                `;
+              })
+              .join("")}
           </div>
         </section>
 
-        <!-- 4. VERIFICACIÓN DE CRITERIOS DE DISEÑO Y SEGURIDAD -->
-        <section class="doc-section">
-          <h2 class="section-title"><span class="sec-num">4.0</span> Verificación de Criterios y Factores de Seguridad</h2>
-          <div class="checks-grid">
-            ${engine.checks.map(chk => {
-              const lhsFormatted = Number(chk.lhs_val).toLocaleString("es-AR", { maximumFractionDigits: 3 });
-              const rhsFormatted = Number(chk.rhs_eval).toLocaleString("es-AR", { maximumFractionDigits: 3 });
-              const marginStr = chk.margin_pct >= 0 ? `+${chk.margin_pct.toFixed(1)}%` : `${chk.margin_pct.toFixed(1)}%`;
-              const sfStr = chk.safety_factor.toFixed(2);
-
-              return `
-                <div class="check-result-card ${chk.is_pass ? 'check-pass' : 'check-fail'}">
-                  <div class="check-card-header">
-                    <div class="check-status-badge ${chk.is_pass ? 'badge-pass' : 'badge-fail'}">
-                      <i class="fa-solid ${chk.is_pass ? 'fa-circle-check' : 'fa-circle-xmark'}"></i>
-                      ${chk.status}
-                    </div>
-                    <span class="check-standard-ref">${chk.norma || p.standard}</span>
-                  </div>
-                  <div class="check-desc">${chk.descripcion}</div>
-                  <div class="check-comparison-math">
-                    $$\\mathbf{${chk.lhs_var}} = ${lhsFormatted} \\quad ${chk.op} \\quad \\mathbf{${chk.rhs_var || 'Límite'}} = ${rhsFormatted}$$
-                  </div>
-                  <div class="check-metrics-row">
-                    <div class="metric-item">
-                      <span class="metric-lbl">Margen de Seguridad:</span>
-                      <span class="metric-val ${chk.is_pass ? 'text-success' : 'text-danger'}">${marginStr}</span>
-                    </div>
-                    <div class="metric-item">
-                      <span class="metric-lbl">Factor de Seguridad Real (FS):</span>
-                      <span class="metric-val ${chk.safety_factor >= 1.0 ? 'text-success' : 'text-danger'}">${sfStr}</span>
-                    </div>
-                  </div>
+        <!-- 4. VERIFICACIONES DE DISEÑO -->
+        <section class="memo-section">
+          <h2>4. Verificación de criterios de diseño y margen de seguridad</h2>
+          ${
+            hasChecks
+              ? `
+                <div class="table-scroll">
+                  <table class="memo-table checks-table">
+                    <thead>
+                      <tr>
+                        <th>Criterio y referencia</th>
+                        <th>Comparación evaluada</th>
+                        <th class="num-col">Margen</th>
+                        <th class="num-col">Factor FS</th>
+                        <th>Dictamen</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${engine.checks
+                        .map((chk) => {
+                          const lhsUnit = chk.lhs_unit && chk.lhs_unit !== "—" ? ` ${escapeHtml(chk.lhs_unit)}` : "";
+                          const rhsUnit = chk.rhs_unit_label && chk.rhs_unit_label !== "—" ? ` ${escapeHtml(chk.rhs_unit_label)}` : "";
+                          const marginStr = Number.isFinite(chk.margin_pct)
+                            ? `${chk.margin_pct >= 0 ? "+" : ""}${chk.margin_pct.toFixed(1).replace(".", ",")} %`
+                            : "—";
+                          const sfStr =
+                            chk.safety_factor !== null && Number.isFinite(chk.safety_factor)
+                              ? chk.safety_factor.toFixed(2).replace(".", ",")
+                              : "—";
+                          const opHtml = MathFormatter.formatOperatorHtml(chk.op);
+                          return `
+                            <tr>
+                              <td>
+                                <div class="chk-desc">${escapeHtml(chk.descripcion)}</div>
+                                <div class="chk-norm">Referencia: ${escapeHtml(chk.norma || p.standard || "Criterio de proyecto")}</div>
+                              </td>
+                              <td class="math-cell">
+                                ${MathFormatter.formatSymbolHtml(chk.lhs_var)} = ${formatEngineeringNumberHtml(chk.lhs_val, 3)}${lhsUnit}
+                                ${opHtml}
+                                ${chk.rhs_var ? MathFormatter.formatSymbolHtml(chk.rhs_var) + " = " : ""}${formatEngineeringNumberHtml(chk.rhs_eval, 3)}${rhsUnit}
+                              </td>
+                              <td class="num-cell ${chk.is_pass ? "status-pass" : "status-fail"}">${marginStr}</td>
+                              <td class="num-cell ${chk.is_pass ? "status-pass" : "status-fail"}">${sfStr}</td>
+                              <td class="verdict-cell ${chk.is_pass ? "status-pass" : "status-fail"}">
+                                <strong>${chk.status}</strong>
+                              </td>
+                            </tr>
+                          `;
+                        })
+                        .join("")}
+                    </tbody>
+                  </table>
                 </div>
-              `;
-            }).join("")}
-          </div>
+              `
+              : `<p class="muted-note">No se definieron criterios de verificación para este cálculo.</p>`
+          }
         </section>
 
-        <!-- 5. CONCLUSIÓN Y CONFORMIDAD -->
-        <section class="doc-section">
-          <h2 class="section-title"><span class="sec-num">5.0</span> Conclusión Técnica de Ingeniería</h2>
-          <div class="conclusion-box ${allChecksPass ? 'conclusion-pass' : 'conclusion-warn'}">
+        <!-- 5. CONCLUSIÓN TÉCNICA -->
+        <section class="memo-section">
+          <h2>5. Conclusión técnica</h2>
+          <div class="conclusion-block">
             <p>
-              ${allChecksPass
-                ? `Todas las ecuaciones y verificaciones dimensionales satisfacen los límites fijados por la norma <strong>${p.standard}</strong>. La configuración geométrica y las propiedades del material son adecuadas para la operación continua en planta bajo las condiciones de diseño especificadas.`
-                : `Se han detectado criterios de diseño no conformes con la norma <strong>${p.standard}</strong>. Es mandatorio redefinir las variables de entrada geométricas o seleccionar un material de mayor límite elástico antes de autorizar la fabricación o montaje.`
+              ${
+                hasErrors
+                  ? "No es posible emitir dictamen de conformidad debido a errores en la evaluación del grafo o las expresiones."
+                  : allChecksPass
+                    ? `Todas las verificaciones declaradas cumplen los criterios establecidos bajo <strong>${escapeHtml(p.standard || "las normas de diseño")}</strong> para las condiciones nominales ingresadas. Cada valor mostrado proviene directamente del modelo computacional vigente.`
+                    : `Al menos una verificación resulta <strong>NO CONFORME</strong> respecto de <strong>${escapeHtml(p.standard || "los criterios de diseño")}</strong>. Corresponde revisar parámetros geométricos, condiciones de operación o especificaciones de material antes de aprobar el diseño.`
               }
             </p>
           </div>
         </section>
 
-        <!-- 6. CUADRO DE FIRMAS NORMALIZADO BOXMARK -->
-        <section class="doc-signatures-section">
-          <div class="signature-box">
-            <div class="sig-role">CALCULÓ Y ELABORÓ</div>
-            <div class="sig-line"></div>
-            <div class="sig-name">${p.author || "Ing. Lorenzo Pérez"}</div>
-            <div class="sig-title">Ingeniero de Proyectos y Procesos</div>
-            <div class="sig-entity">Boxmark Leather Argentina S.A.</div>
-          </div>
-          <div class="signature-box">
-            <div class="sig-role">REVISÓ</div>
-            <div class="sig-line"></div>
-            <div class="sig-name">Jefatura Técnica de Planta</div>
-            <div class="sig-title">Ingeniería & Mantenimiento</div>
-            <div class="sig-entity">Boxmark Leather Argentina S.A.</div>
-          </div>
-          <div class="signature-box">
-            <div class="sig-role">APROBÓ</div>
-            <div class="sig-line"></div>
-            <div class="sig-name">Gerencia de Operaciones</div>
-            <div class="sig-title">Dirección de Planta Industrial</div>
-            <div class="sig-entity">Boxmark Leather Argentina S.A.</div>
+        <!-- 6. CUADRO DE REVISIÓN Y FIRMAS -->
+        <section class="memo-section signatures-section">
+          <h2>6. Control de emisión</h2>
+          <div class="table-scroll">
+          <table class="signatures-table">
+            <thead>
+              <tr>
+                <th>Elaboró</th>
+                <th>Revisó</th>
+                <th>Aprobó</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <div class="sig-space"></div>
+                  <div class="sig-name">${escapeHtml(p.author || "Responsable de cálculo")}</div>
+                </td>
+                <td>
+                  <div class="sig-space"></div>
+                  <div class="sig-name">${escapeHtml(p.reviewer || "Revisión técnica")}</div>
+                </td>
+                <td>
+                  <div class="sig-space"></div>
+                  <div class="sig-name">${escapeHtml(p.approver || "Aprobación de proyecto")}</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
           </div>
         </section>
-      </div>
+      </article>
     `;
 
     reportContainer.innerHTML = html;
   }
 
-  // Variables and Units Table tab
+  /* ------------------------------------------------------------------------
+     VARIABLES & SI UNITS TABLE VIEW
+     ------------------------------------------------------------------------ */
   function renderVariablesTable() {
     if (!variablesTableBody) return;
     variablesTableBody.innerHTML = "";
 
-    Object.values(engine.variables).forEach(v => {
+    Object.values(engine.variables).forEach((v) => {
       const isInput = v.tipo === "entrada";
       const uInfo = UnitRegistry.getUnitInfo(v.unidad);
-      const valStr = v.current_value !== null && v.current_value !== undefined 
-        ? Number(v.current_value).toLocaleString("es-AR", { maximumFractionDigits: 4 })
-        : "--";
+      const uLbl = uInfo.label || v.unidad || "—";
+      const baseLbl = uInfo.baseLabel && uInfo.baseLabel !== "—" ? ` ${uInfo.baseLabel}` : "";
+
+      const eqSource = !isInput
+        ? Object.values(engine.equations).find((e) => e.output_var === v.simbolo)
+        : null;
+      const traceability = isInput
+        ? v.fuente || "Dato de entrada"
+        : eqSource
+          ? `Ecuación: ${eqSource.nombre || eqSource.id}`
+          : "Calculada";
 
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td><span class="var-badge ${isInput ? 'badge-input' : 'badge-calc'}">${isInput ? 'ENTRADA' : 'CALCULADA'}</span></td>
-        <td><code>${v.simbolo}</code></td>
-        <td>${v.descripcion}</td>
-        <td style="text-align: right; font-weight: 600;">${valStr}</td>
-        <td><strong>${uInfo.label || v.unidad}</strong></td>
-        <td><code>[${uInfo.dim.join(", ")}]</code></td>
-        <td class="text-muted"><small>${v.fuente || "-"}</small></td>
+        <td class="kind-cell">${isInput ? "Entrada" : "Calculada"}</td>
+        <td class="mono-cell"><code>${escapeHtml(v.simbolo)}</code></td>
+        <td>${escapeHtml(v.descripcion)}</td>
+        <td class="num-cell">${formatEngineeringNumberHtml(v.current_value, 4)}</td>
+        <td class="unit-cell">${escapeHtml(uLbl)}</td>
+        <td class="num-cell muted-num">${formatEngineeringNumberHtml(v.si_value, 4)}${escapeHtml(baseLbl)}</td>
+        <td class="mono-cell dim-cell">[${uInfo.dim.join(", ")}]</td>
+        <td class="source-cell">${escapeHtml(traceability)}</td>
       `;
       variablesTableBody.appendChild(tr);
     });
   }
 
-  function updateChecksBadge() {
-    if (!checksBadgeCount) return;
-    const passes = engine.checks.filter(c => c.is_pass).length;
-    const total = engine.checks.length;
-    checksBadgeCount.textContent = `${passes}/${total} Verificados`;
-    if (passes === total) {
-      checksBadgeCount.className = "status-pill-badge pill-pass";
-    } else {
-      checksBadgeCount.className = "status-pill-badge pill-fail";
+  function updateChecksSummary() {
+    if (!checksSummaryEl) return;
+    if (engine.errors.length > 0) {
+      checksSummaryEl.textContent = `Error (${engine.errors.length})`;
+      checksSummaryEl.className = "toolbar-status status-fail";
+      return;
     }
+    const passes = engine.checks.filter((c) => c.is_pass).length;
+    const total = engine.checks.length;
+    checksSummaryEl.textContent =
+      total === 0
+        ? "Sin verificaciones"
+        : passes === total
+          ? `${passes}/${total} conforme`
+          : `${passes}/${total} no conforme`;
+    checksSummaryEl.className =
+      passes === total && total > 0
+        ? "toolbar-status status-pass"
+        : "toolbar-status status-fail";
   }
 
+  /* ------------------------------------------------------------------------
+     DAG NODE INSPECTOR
+     ------------------------------------------------------------------------ */
   function showNodeDetail(nodeId, v, eng) {
     if (!nodeDetailPanel) return;
     const isInput = v.tipo === "entrada";
-    const valFormatted = Number(v.current_value).toLocaleString("es-AR", { maximumFractionDigits: 4 });
-    const unitLabel = UnitRegistry.getUnitInfo(v.unidad).label || v.unidad;
+    const uInfo = UnitRegistry.getUnitInfo(v.unidad);
+    const unitLabel = uInfo.label && uInfo.label !== "—" ? uInfo.label : "adimensional";
+    const baseLabel = uInfo.baseLabel && uInfo.baseLabel !== "—" ? uInfo.baseLabel : "adimensional";
+    const eq = Object.values(eng.equations).find((e) => e.output_var === nodeId);
 
-    // Find if variable is output of an equation
-    const eq = Object.values(eng.equations).find(e => e.output_var === nodeId);
+    const upstream = eng.graph.edges.filter((e) => e.to === nodeId).map((e) => e.from);
+    const downstream = eng.graph.edges.filter((e) => e.from === nodeId).map((e) => e.to);
 
     nodeDetailPanel.innerHTML = `
-      <div class="node-inspector-card">
-        <div class="inspector-header">
-          <span class="inspector-sym">${v.simbolo}</span>
-          <span class="var-badge ${isInput ? 'badge-input' : 'badge-calc'}">${isInput ? 'ENTRADA' : 'CALCULADA'}</span>
-          <button class="btn-close-inspector" onclick="this.closest('.node-inspector-card').remove()">&times;</button>
+      <section class="node-inspector" aria-label="Inspector de variable">
+        <div class="inspector-head">
+          <h3>Variable: ${MathFormatter.formatSymbolHtml(v.simbolo)} (<code>${escapeHtml(v.simbolo)}</code>) — ${isInput ? "Entrada" : "Calculada"}</h3>
+          <button type="button" class="btn-tool btn-compact" id="btn-close-inspector">Cerrar</button>
         </div>
-        <div class="inspector-desc">${v.descripcion}</div>
-        <div class="inspector-val">
-          <span class="val-num">${valFormatted}</span>
-          <span class="val-unit">${unitLabel}</span>
-        </div>
-        ${eq ? `
-          <div class="inspector-formula">
-            <div class="lbl">Ecuación gobernante: <strong>${eq.nombre}</strong></div>
-            <div class="math-eq">$$${eq.latex_formula}$$</div>
-          </div>
-        ` : ""}
-        ${v.fuente ? `<div class="inspector-source"><i class="fa-solid fa-tag"></i> Fuente: ${v.fuente}</div>` : ""}
-      </div>
+        <dl class="inspector-dl">
+          <dt>Descripción</dt>
+          <dd>${escapeHtml(v.descripcion || "—")}</dd>
+          <dt>Valor actual</dt>
+          <dd class="mono-cell"><strong>${formatEngineeringNumberHtml(v.current_value, 4)}</strong> ${escapeHtml(unitLabel)}</dd>
+          <dt>Equivalente SI</dt>
+          <dd class="mono-cell">${formatEngineeringNumberHtml(v.si_value, 4)} ${escapeHtml(baseLabel)} &nbsp;|&nbsp; Dimensión [L, M, T, &Theta;] = [${uInfo.dim.join(", ")}]</dd>
+          ${
+            eq
+              ? `
+                <dt>Ecuación</dt>
+                <dd>${escapeHtml(eq.nombre || eq.id)}: <span class="math-inline">${eq.html_formula || MathFormatter.formatExpressionHtml(eq.expresion)}</span></dd>
+              `
+              : `
+                <dt>Fuente</dt>
+                <dd>${escapeHtml(v.fuente || "Dato de proyecto")}</dd>
+              `
+          }
+          <dt>Depende de</dt>
+          <dd class="mono-cell">${upstream.length > 0 ? upstream.map(escapeHtml).join(", ") : "Ninguna (variable raíz)"}</dd>
+          <dt>Alimenta a</dt>
+          <dd class="mono-cell">${downstream.length > 0 ? downstream.map(escapeHtml).join(", ") : "Ninguna (variable terminal)"}</dd>
+        </dl>
+      </section>
     `;
 
-    if (window.renderMathInElement) {
-      window.renderMathInElement(nodeDetailPanel, {
-        delimiters: [{ left: "$$", right: "$$", display: true }]
-      });
-    }
+    document.getElementById("btn-close-inspector")?.addEventListener("click", () => {
+      nodeDetailPanel.innerHTML = "";
+      if (dagRenderer) {
+        dagRenderer.selectedNodeId = null;
+        dagRenderer.render(engine);
+      }
+    });
   }
 
-  // Synchronize YAML Editor textarea
+  /* ------------------------------------------------------------------------
+     YAML SERIALIZER, PARSER & EXPORTS
+     ------------------------------------------------------------------------ */
+  function setYamlStatus(message, kind) {
+    if (!yamlStatusEl) return;
+    if (!message) {
+      yamlStatusEl.textContent = "";
+      yamlStatusEl.className = "yaml-status";
+      yamlStatusEl.hidden = true;
+      return;
+    }
+    yamlStatusEl.hidden = false;
+    yamlStatusEl.textContent = message;
+    yamlStatusEl.className = `yaml-status yaml-status-${kind}`;
+  }
+
   function syncYamlEditor() {
     if (!yamlEditorTextarea) return;
-    const yamlStr = jsyamlDump(engine.project);
-    yamlEditorTextarea.value = yamlStr;
+    yamlEditorTextarea.value = dumpProjectYaml(engine.project);
   }
 
-  // Simple clean YAML dumper for client-side without bulky external parser
-  function jsyamlDump(obj) {
-    let out = `# Proyecto de Memoria de Cálculo ECR\n`;
-    out += `id: "${obj.id}"\n`;
-    out += `title: "${obj.title}"\n`;
-    out += `discipline: "${obj.discipline}"\n`;
-    out += `standard: "${obj.standard}"\n`;
-    out += `author: "${obj.author}"\n`;
-    out += `project: "${obj.project}"\n`;
-    out += `revision: "${obj.revision}"\n`;
-    out += `date: "${obj.date}"\n`;
-    out += `description: "${obj.description}"\n\n`;
+  function yamlQuote(str) {
+    return `"${String(str ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  }
 
-    out += `assumptions:\n`;
-    (obj.assumptions || []).forEach(a => {
-      out += `  - id: "${a.id}"\n`;
-      out += `    desc: "${a.desc}"\n`;
+  function dumpProjectYaml(obj) {
+    let out = "# Especificación declarativa — engineering-calculation-report\n";
+    out += `id: ${yamlQuote(obj.id)}\n`;
+    out += `title: ${yamlQuote(obj.title)}\n`;
+    out += `discipline: ${yamlQuote(obj.discipline)}\n`;
+    out += `standard: ${yamlQuote(obj.standard)}\n`;
+    out += `organization: ${yamlQuote(obj.organization || "")}\n`;
+    out += `author: ${yamlQuote(obj.author || "")}\n`;
+    out += `reviewer: ${yamlQuote(obj.reviewer || "")}\n`;
+    out += `approver: ${yamlQuote(obj.approver || "")}\n`;
+    out += `project: ${yamlQuote(obj.project || "")}\n`;
+    out += `revision: ${yamlQuote(obj.revision || "")}\n`;
+    out += `date: ${yamlQuote(obj.date || "")}\n`;
+    out += `description: ${yamlQuote(obj.description || "")}\n\n`;
+
+    out += "assumptions:\n";
+    (obj.assumptions || []).forEach((a) => {
+      out += `  - id: ${yamlQuote(a.id)}\n`;
+      out += `    desc: ${yamlQuote(a.desc)}\n`;
     });
 
-    out += `\nvariables:\n`;
-    Object.values(obj.variables).forEach(v => {
-      out += `  - id: "${v.id}"\n`;
-      out += `    simbolo: "${v.simbolo}"\n`;
-      out += `    descripcion: "${v.descripcion}"\n`;
-      out += `    tipo: "${v.tipo}"\n`;
+    out += "\nvariables:\n";
+    (obj.variables || []).forEach((v) => {
+      out += `  - id: ${yamlQuote(v.id)}\n`;
+      out += `    simbolo: ${yamlQuote(v.simbolo)}\n`;
+      out += `    descripcion: ${yamlQuote(v.descripcion)}\n`;
+      out += `    tipo: ${yamlQuote(v.tipo)}\n`;
       if (v.tipo === "entrada") {
-        out += `    valor: ${v.valor !== undefined ? v.valor : v.current_value}\n`;
+        const val = v.valor !== undefined ? v.valor : engine.variables[v.simbolo]?.current_value;
+        out += `    valor: ${val}\n`;
       }
-      out += `    unidad: "${v.unidad}"\n`;
-      if (v.fuente) out += `    fuente: "${v.fuente}"\n`;
+      out += `    unidad: ${yamlQuote(v.unidad)}\n`;
+      if (v.fuente) out += `    fuente: ${yamlQuote(v.fuente)}\n`;
     });
 
-    out += `\nequations:\n`;
-    (obj.equations || []).forEach(eq => {
-      out += `  - id: "${eq.id}"\n`;
-      out += `    nombre: "${eq.nombre}"\n`;
-      out += `    latex_formula: "${eq.latex_formula.replace(/\\/g, "\\\\")}"\n`;
-      out += `    expresion: "${eq.expresion}"\n`;
-      out += `    output_var: "${eq.output_var}"\n`;
-      out += `    output_unit: "${eq.output_unit}"\n`;
+    out += "\nequations:\n";
+    (obj.equations || []).forEach((eq) => {
+      out += `  - id: ${yamlQuote(eq.id)}\n`;
+      out += `    nombre: ${yamlQuote(eq.nombre)}\n`;
+      if (eq.latex_formula) out += `    latex_formula: ${yamlQuote(eq.latex_formula)}\n`;
+      out += `    expresion: ${yamlQuote(eq.expresion)}\n`;
+      out += `    output_var: ${yamlQuote(eq.output_var)}\n`;
+      out += `    output_unit: ${yamlQuote(eq.output_unit)}\n`;
     });
 
-    out += `\nchecks:\n`;
-    (obj.checks || []).forEach(c => {
-      out += `  - id: "${c.id}"\n`;
-      out += `    descripcion: "${c.descripcion}"\n`;
-      out += `    lhs_var: "${c.lhs_var}"\n`;
-      out += `    op: "${c.op}"\n`;
-      if (c.rhs_var) out += `    rhs_var: "${c.rhs_var}"\n`;
+    out += "\nchecks:\n";
+    (obj.checks || []).forEach((c) => {
+      out += `  - id: ${yamlQuote(c.id)}\n`;
+      out += `    descripcion: ${yamlQuote(c.descripcion)}\n`;
+      out += `    lhs_var: ${yamlQuote(c.lhs_var)}\n`;
+      out += `    op: ${yamlQuote(c.op)}\n`;
+      if (c.rhs_var) out += `    rhs_var: ${yamlQuote(c.rhs_var)}\n`;
       if (c.rhs_val !== undefined) out += `    rhs_val: ${c.rhs_val}\n`;
-      if (c.norma) out += `    norma: "${c.norma}"\n`;
+      if (c.rhs_unit) out += `    rhs_unit: ${yamlQuote(c.rhs_unit)}\n`;
+      if (c.norma) out += `    norma: ${yamlQuote(c.norma)}\n`;
     });
 
     return out;
+  }
+
+  function unquoteYamlValue(raw) {
+    const s = raw.trim();
+    if (
+      (s.startsWith('"') && s.endsWith('"') && s.length >= 2) ||
+      (s.startsWith("'") && s.endsWith("'") && s.length >= 2)
+    ) {
+      return s
+        .slice(1, -1)
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, "\\");
+    }
+    return s;
   }
 
   function parseAndRunYaml() {
     if (!yamlEditorTextarea) return;
     const rawYaml = yamlEditorTextarea.value;
     try {
-      // Basic YAML line parser for ECR project structures
-      const lines = rawYaml.split("\n");
+      const lines = rawYaml.split(/\r?\n/);
       const project = {
         id: "custom_project",
-        title: "Proyecto Personalizado YAML",
-        discipline: "Ingeniería Industrial",
-        standard: "ASME / DIN / ISO",
-        author: "Usuario ECR",
-        project: "Cálculo en Vivo",
+        title: "Proyecto personalizado YAML",
+        discipline: "Ingeniería",
+        standard: "Criterio de diseño",
+        organization: "Engineering Calculation Report",
+        author: "Autor del cálculo",
+        reviewer: "Revisión técnica",
+        approver: "Aprobación",
+        project: "Cálculo declarativo",
         revision: "Rev. 00",
         date: new Date().toISOString().split("T")[0],
-        description: "Proyecto evaluado en tiempo real desde el editor YAML.",
+        description: "",
         assumptions: [],
         variables: [],
         equations: [],
         checks: []
       };
 
+      const scalarKeys = new Set([
+        "id",
+        "title",
+        "discipline",
+        "standard",
+        "organization",
+        "author",
+        "reviewer",
+        "approver",
+        "project",
+        "revision",
+        "date",
+        "description"
+      ]);
+      const numericItemKeys = new Set(["valor", "rhs_val"]);
+
       let currentSection = null;
       let currentItem = null;
 
-      lines.forEach(line => {
-        const trimmed = line.trim();
+      lines.forEach((rawLine) => {
+        const trimmed = rawLine.trim();
         if (!trimmed || trimmed.startsWith("#")) return;
 
-        if (trimmed.startsWith("id:")) project.id = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed.startsWith("title:")) project.title = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed.startsWith("discipline:")) project.discipline = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed.startsWith("standard:")) project.standard = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed.startsWith("author:")) project.author = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed.startsWith("project:")) project.project = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed.startsWith("revision:")) project.revision = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed.startsWith("date:")) project.date = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed.startsWith("description:")) project.description = trimmed.split(":")[1].trim().replace(/['"]/g, "");
-        else if (trimmed === "assumptions:") currentSection = "assumptions";
-        else if (trimmed === "variables:") currentSection = "variables";
-        else if (trimmed === "equations:") currentSection = "equations";
-        else if (trimmed === "checks:") currentSection = "checks";
-        else if (trimmed.startsWith("- id:")) {
-          currentItem = { id: trimmed.split(":")[1].trim().replace(/['"]/g, "") };
-          if (currentSection) project[currentSection].push(currentItem);
-        } else if (currentItem) {
+        const isIndented = rawLine.startsWith(" ") || rawLine.startsWith("\t");
+
+        if (!isIndented) {
+          if (trimmed === "assumptions:") {
+            currentSection = "assumptions";
+            currentItem = null;
+            return;
+          }
+          if (trimmed === "variables:") {
+            currentSection = "variables";
+            currentItem = null;
+            return;
+          }
+          if (trimmed === "equations:") {
+            currentSection = "equations";
+            currentItem = null;
+            return;
+          }
+          if (trimmed === "checks:") {
+            currentSection = "checks";
+            currentItem = null;
+            return;
+          }
+
           const colonIdx = trimmed.indexOf(":");
           if (colonIdx > 0) {
-            const k = trimmed.substring(0, colonIdx).trim();
-            let v = trimmed.substring(colonIdx + 1).trim().replace(/^['"]|['"]$/g, "");
-            if (!isNaN(Number(v)) && k !== "latex_formula" && k !== "expresion" && k !== "id") {
+            const key = trimmed.slice(0, colonIdx).trim();
+            const val = unquoteYamlValue(trimmed.slice(colonIdx + 1));
+            if (scalarKeys.has(key)) {
+              project[key] = val;
+            }
+          }
+          return;
+        }
+
+        if (trimmed.startsWith("- ") && currentSection) {
+          const rest = trimmed.slice(2).trim();
+          const colonIdx = rest.indexOf(":");
+          currentItem = {};
+          if (colonIdx > 0) {
+            const k = rest.slice(0, colonIdx).trim();
+            let v = unquoteYamlValue(rest.slice(colonIdx + 1));
+            if (numericItemKeys.has(k) && v !== "" && !Number.isNaN(Number(v))) {
+              v = Number(v);
+            }
+            currentItem[k] = v;
+          }
+          project[currentSection].push(currentItem);
+          return;
+        }
+
+        if (currentItem) {
+          const colonIdx = trimmed.indexOf(":");
+          if (colonIdx > 0) {
+            const k = trimmed.slice(0, colonIdx).trim();
+            let v = unquoteYamlValue(trimmed.slice(colonIdx + 1));
+            if (numericItemKeys.has(k) && v !== "" && !Number.isNaN(Number(v))) {
               v = Number(v);
             }
             currentItem[k] = v;
@@ -582,175 +958,126 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       if (project.variables.length === 0) {
-        alert("El YAML no contiene una lista válida de 'variables'.");
+        setYamlStatus("El YAML no contiene variables declaradas en la sección 'variables:'.", "error");
         return;
       }
 
-      engine = new EcrEngine(project);
+      // Preserve html_formula from active preset when equation ids and expressions match
+      const origEqMap = {};
+      (activeProject.equations || []).forEach((eq) => {
+        origEqMap[eq.id] = eq;
+      });
+      project.equations.forEach((eq) => {
+        if (!eq.html_formula && origEqMap[eq.id] && origEqMap[eq.id].expresion === eq.expresion) {
+          eq.html_formula = origEqMap[eq.id].html_formula;
+        }
+      });
+
+      const nextEngine = new EcrEngine(project);
+      const ok = nextEngine.calculate();
+      activeProject = project;
+      engine = nextEngine;
       recalculateAll();
-      alert("¡Proyecto YAML recalculado y verificado exitosamente!");
-      document.querySelector('[data-tab="tab-memoria"]')?.click();
+
+      if (!ok) {
+        setYamlStatus(`Error de evaluación: ${engine.errors.join(" | ")}`, "error");
+      } else {
+        const eqN = engine.executionOrder.length;
+        const chkN = engine.checks.length;
+        const eqLbl = eqN === 1 ? "ecuación" : "ecuaciones";
+        const chkLbl = chkN === 1 ? "verificación" : "verificaciones";
+        setYamlStatus(
+          `Modelo YAML evaluado correctamente (${eqN} ${eqLbl}, ${chkN} ${chkLbl}).`,
+          "ok"
+        );
+      }
     } catch (err) {
-      alert("Error procesando YAML: " + err.message);
+      setYamlStatus(`Error al interpretar YAML: ${err.message}`, "error");
     }
   }
 
-  function exportYamlFile() {
-    const yamlStr = jsyamlDump(engine.project);
-    const blob = new Blob([yamlStr], { type: "text/yaml;charset=utf-8" });
+  function downloadTextFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `memoria_calculo_${engine.project.id}.yaml`;
+    a.download = filename;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     URL.revokeObjectURL(url);
+  }
+
+  function exportYamlFile() {
+    const yamlStr = dumpProjectYaml(engine.project);
+    downloadTextFile(
+      `memoria_calculo_${engine.project.id || "ecr"}.yaml`,
+      yamlStr,
+      "text/yaml;charset=utf-8"
+    );
   }
 
   function exportLatexFile() {
     const p = engine.project;
-    let tex = `% Memoria de Cálculo - ${p.title}\n`;
+    let tex = `% Memoria de Cálculo generada por engineering-calculation-report\n`;
     tex += `\\documentclass[11pt,a4paper]{article}\n`;
-    tex += `\\usepackage[utf8]{inputenc}\n\\usepackage{amsmath,amssymb}\n`;
-    tex += `\\title{${p.title}}\n\\author{${p.author}}\n\\date{${p.date}}\n\\begin{document}\n\\maketitle\n\n`;
-    tex += `\\section{Hipótesis de Diseño}\n\\begin{itemize}\n`;
-    (p.assumptions || []).forEach(a => {
-      tex += `  \\item [${a.id}] ${a.desc}\n`;
-    });
-    tex += `\\end{itemize}\n\n\\section{Desarrollo de Ecuaciones}\n`;
-    engine.executionOrder.forEach(eqId => {
+    tex += `\\usepackage[utf8]{inputenc}\n`;
+    tex += `\\usepackage[spanish]{babel}\n`;
+    tex += `\\usepackage{amsmath,amssymb,booktabs}\n`;
+    tex += `\\title{${p.title}}\n`;
+    tex += `\\author{${p.author || ""}}\n`;
+    tex += `\\date{${p.date || ""}}\n`;
+    tex += `\\begin{document}\n\\maketitle\n\n`;
+
+    if ((p.assumptions || []).length > 0) {
+      tex += `\\section{Hipótesis y supuestos}\n\\begin{itemize}\n`;
+      p.assumptions.forEach((a) => {
+        tex += `  \\item[${a.id}] ${a.desc}\n`;
+      });
+      tex += `\\end{itemize}\n\n`;
+    }
+
+    tex += `\\section{Parámetros de entrada}\n\\begin{tabular}{llrl}\n\\toprule\n`;
+    tex += `Símbolo & Descripción & Valor & Unidad \\\\\n\\midrule\n`;
+    Object.values(engine.variables)
+      .filter((v) => v.tipo === "entrada")
+      .forEach((v) => {
+        const uLbl = UnitRegistry.getUnitInfo(v.unidad).label || v.unidad;
+        tex += `${v.simbolo.replace(/_/g, "\\_")} & ${v.descripcion} & ${formatEngineeringNumber(v.current_value, 4)} & ${uLbl} \\\\\n`;
+      });
+    tex += `\\bottomrule\n\\end{tabular}\n\n`;
+
+    tex += `\\section{Desarrollo analítico}\n`;
+    engine.executionOrder.forEach((eqId) => {
       const eq = engine.equations[eqId];
-      tex += `\\subsection{${eq.nombre}}\n\\[ ${eq.latex_formula} \\]\n`;
+      const outVar = engine.variables[eq.output_var];
+      const uLbl = UnitRegistry.getUnitInfo(outVar.unidad).label || outVar.unidad;
+      const formula = eq.latex_formula || eq.expresion;
+      tex += `\\subsection{${eq.nombre || eq.id}}\n`;
+      tex += `\\[ ${formula} \\]\n`;
+      tex += `\\[ ${outVar.simbolo.replace(/_/g, "\\_")} = ${formatEngineeringNumber(outVar.current_value, 4)}\\;\\mathrm{${uLbl}} \\]\n\n`;
     });
+
+    if (engine.checks.length > 0) {
+      tex += `\\section{Verificaciones}\n\\begin{itemize}\n`;
+      engine.checks.forEach((chk) => {
+        const fs = chk.safety_factor !== null ? `, FS = ${chk.safety_factor.toFixed(2)}` : "";
+        tex += `  \\item \\textbf{${chk.status}}: ${chk.descripcion} (Margen = ${chk.margin_pct.toFixed(1)}\\%${fs}).\n`;
+      });
+      tex += `\\end{itemize}\n`;
+    }
+
     tex += `\\end{document}\n`;
-
-    const blob = new Blob([tex], { type: "application/x-latex;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `memoria_calculo_${engine.project.id}.tex`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(
+      `memoria_calculo_${engine.project.id || "ecr"}.tex`,
+      tex,
+      "application/x-latex;charset=utf-8"
+    );
   }
 
-  // Web CLI Terminal Emulator
-  if (cliTerminalInput) {
-    cliTerminalInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        const cmd = cliTerminalInput.value.trim();
-        cliTerminalInput.value = "";
-        executeCliCommand(cmd);
-      }
-    });
-  }
-
-  function appendCliMessage(text, type = "normal") {
-    if (!cliTerminalOutput) return;
-    const line = document.createElement("div");
-    line.className = `cli-line cli-${type}`;
-    line.textContent = text;
-    cliTerminalOutput.appendChild(line);
-    cliTerminalOutput.scrollTop = cliTerminalOutput.scrollHeight;
-  }
-
-  function executeCliCommand(cmd) {
-    appendCliMessage(`$ ${cmd}`, "user");
-    const parts = cmd.split(" ").filter(p => p.length > 0);
-    const root = parts[0]?.toLowerCase() || "";
-
-    switch (root) {
-      case "help":
-        appendCliMessage("Comandos disponibles de ecr CLI:", "info");
-        appendCliMessage("  ecr demo [torsion|steam|pressure|pumping]  : Cargar un proyecto industrial", "sys");
-        appendCliMessage("  ecr calculate                              : Ejecutar cálculo en orden topológico", "sys");
-        appendCliMessage("  ecr check                                  : Verificar tolerancias y factores de seguridad", "sys");
-        appendCliMessage("  ecr report                                 : Ver resumen de memoria de cálculo", "sys");
-        appendCliMessage("  ecr vars                                   : Listar tabla de variables del proyecto", "sys");
-        appendCliMessage("  ecr graph                                  : Mostrar niveles y dependencias del DAG", "sys");
-        appendCliMessage("  ecr units [convert <val> <from> <to>]      : Convertidor dimensional SI", "sys");
-        appendCliMessage("  clear                                      : Limpiar la pantalla de la terminal", "sys");
-        break;
-
-      case "clear":
-        cliTerminalOutput.innerHTML = "";
-        break;
-
-      case "demo":
-      case "ecr":
-        handleEcrCommand(parts.slice(root === "ecr" ? 1 : 0));
-        break;
-
-      default:
-        appendCliMessage(`Comando no reconocido: '${cmd}'. Escribí 'help' para ver las opciones disponibles.`, "error");
-        break;
-    }
-  }
-
-  function handleEcrCommand(args) {
-    const sub = args[0]?.toLowerCase();
-    if (!sub || sub === "help") {
-      executeCliCommand("help");
-      return;
-    }
-
-    if (sub === "demo") {
-      const which = args[1]?.toLowerCase();
-      let key = "mechanical_torsion";
-      if (which === "steam") key = "steam_pipe_sizing";
-      else if (which === "pressure") key = "pressure_vessel_asme";
-      else if (which === "pumping") key = "pumping_head_loss";
-
-      if (ECR_PRESETS[key]) {
-        loadPreset(key);
-        if (presetSelect) presetSelect.value = key;
-        appendCliMessage(`[OK] Preset cargado: ${ECR_PRESETS[key].title}`, "success");
-      } else {
-        appendCliMessage(`Preset desconocido. Opciones: torsion, steam, pressure, pumping`, "error");
-      }
-    } else if (sub === "calculate") {
-      engine.calculate();
-      recalculateAll();
-      appendCliMessage(`[OK] Proyecto recalculado en orden topológico sin ciclos.`, "success");
-      engine.executionOrder.forEach((eqId, i) => {
-        const eq = engine.equations[eqId];
-        const v = engine.variables[eq.output_var];
-        appendCliMessage(`  Paso ${i+1}: ${eq.nombre} -> ${v.simbolo} = ${v.current_value.toFixed(3)} ${v.unidad}`, "info");
-      });
-    } else if (sub === "check") {
-      engine.calculate();
-      updateChecksBadge();
-      appendCliMessage(`--- Verificación de Criterios de Diseño ---`, "info");
-      engine.checks.forEach(chk => {
-        const tag = chk.is_pass ? "[APROBADO]" : "[RECHAZADO]";
-        const clr = chk.is_pass ? "success" : "error";
-        appendCliMessage(`  ${tag} ${chk.descripcion} (FS = ${chk.safety_factor.toFixed(2)}, Margen = ${chk.margin_pct.toFixed(1)}%)`, clr);
-      });
-    } else if (sub === "vars") {
-      appendCliMessage(`--- Variables del Proyecto ---`, "info");
-      Object.values(engine.variables).forEach(v => {
-        appendCliMessage(`  ${v.simbolo.padEnd(16)} = ${String(v.current_value).padEnd(12)} [${v.unidad.padEnd(8)}] (${v.tipo})`, "sys");
-      });
-    } else if (sub === "graph") {
-      engine.buildGraphAndSort();
-      appendCliMessage(`--- Grafo de Dependencias (DAG) ---`, "info");
-      appendCliMessage(`  Nodos: ${engine.graph.nodes.length} | Aristas: ${engine.graph.edges.length}`, "info");
-      appendCliMessage(`  Orden de Ejecución Topológico: ${engine.executionOrder.join(" -> ")}`, "sys");
-    } else if (sub === "units") {
-      if (args[1] === "convert" && args.length >= 5) {
-        const val = parseFloat(args[2]);
-        const fromU = args[3];
-        const toU = args[4];
-        const res = UnitRegistry.convert(val, fromU, toU);
-        appendCliMessage(`${val} ${fromU} = ${res.toFixed(4)} ${toU}`, "success");
-      } else {
-        appendCliMessage("Uso: ecr units convert <valor> <origen> <destino>", "info");
-        appendCliMessage("Ejemplo: ecr units convert 100 psi bar", "sys");
-      }
-    } else {
-      appendCliMessage(`Subcomando ecr '${sub}' no reconocido.`, "error");
-    }
-  }
-
-  // Initial calculation and load
+  /* ------------------------------------------------------------------------
+     INITIALIZE
+     ------------------------------------------------------------------------ */
+  activateTab("tab-memoria");
   loadPreset(currentPresetKey);
-  appendCliMessage("BOXI ECR Terminal v2.0.0 iniciada. Escribí 'help' para comenzar.", "sys");
 });

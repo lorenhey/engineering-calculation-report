@@ -1,129 +1,185 @@
 /**
- * engineering-calculation-report (ECR) - Core Calculation & Verification Engine
- * Pure client-side implementation of units handling, DAG dependency sorting,
- * circular dependency detection, algebraic expression evaluation, and KaTeX substitution.
+ * engineering-calculation-report (ECR) — Core Calculation & Verification Engine
+ * Pure client-side SI dimensional registry, Kahn topological sort, circular dependency
+ * detection, algebraic expression evaluation, and semantic HTML math formatting.
+ * Dedicated to the Public Domain under CC0 1.0 Universal.
  */
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatEngineeringNumber(val, maxFrac = 4) {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  if (!Number.isFinite(val)) return val > 0 ? "∞" : "-∞";
+  const abs = Math.abs(val);
+  if (abs === 0) return "0";
+  if (abs < 1e-3 || abs >= 1e7) {
+    const expStr = val.toExponential(3);
+    const [mantissa, exponent] = expStr.split("e");
+    const mFormatted = mantissa.replace(".", ",");
+    const expNum = parseInt(exponent, 10);
+    return `${mFormatted} × 10^${expNum}`;
+  }
+  return Number(val).toLocaleString("es-AR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxFrac
+  });
+}
+
+function formatEngineeringNumberHtml(val, maxFrac = 4) {
+  if (val === null || val === undefined || Number.isNaN(val)) return "&mdash;";
+  if (!Number.isFinite(val)) return val > 0 ? "&infin;" : "&minus;&infin;";
+  const abs = Math.abs(val);
+  if (abs === 0) return "0";
+  if (abs < 1e-3 || abs >= 1e7) {
+    const expStr = val.toExponential(3);
+    const [mantissa, exponent] = expStr.split("e");
+    const mFormatted = mantissa.replace(".", ",");
+    const expNum = parseInt(exponent, 10);
+    return `${mFormatted} &times; 10<sup>${expNum}</sup>`;
+  }
+  return escapeHtml(
+    Number(val).toLocaleString("es-AR", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: maxFrac
+    })
+  );
+}
+
 class UnitRegistry {
-  // Base dimensions: [L, M, T, Theta] -> Length, Mass, Time, Temperature
-  // We define conversions to SI base units: [m, kg, s, K]
+  // Base dimensions: [L, M, T, Theta] -> Length (m), Mass (kg), Time (s), Temperature (K)
   static UNITS = {
     // Dimensionless
-    "": { dim: [0, 0, 0, 0], factor: 1.0, label: "" },
-    "dimensionless": { dim: [0, 0, 0, 0], factor: 1.0, label: "" },
-    "rad": { dim: [0, 0, 0, 0], factor: 1.0, label: "rad" },
-    "deg": { dim: [0, 0, 0, 0], factor: Math.PI / 180, label: "°" },
+    "": { dim: [0, 0, 0, 0], factor: 1.0, label: "", baseLabel: "—" },
+    "dimensionless": { dim: [0, 0, 0, 0], factor: 1.0, label: "—", baseLabel: "—" },
+    "rad": { dim: [0, 0, 0, 0], factor: 1.0, label: "rad", baseLabel: "rad" },
+    "deg": { dim: [0, 0, 0, 0], factor: Math.PI / 180, label: "°", baseLabel: "rad" },
 
     // Length [L]
-    "mm": { dim: [1, 0, 0, 0], factor: 1e-3, label: "mm" },
-    "cm": { dim: [1, 0, 0, 0], factor: 1e-2, label: "cm" },
-    "m": { dim: [1, 0, 0, 0], factor: 1.0, label: "m" },
-    "km": { dim: [1, 0, 0, 0], factor: 1e3, label: "km" },
-    "in": { dim: [1, 0, 0, 0], factor: 0.0254, label: "in" },
-    "ft": { dim: [1, 0, 0, 0], factor: 0.3048, label: "ft" },
+    "mm": { dim: [1, 0, 0, 0], factor: 1e-3, label: "mm", baseLabel: "m" },
+    "cm": { dim: [1, 0, 0, 0], factor: 1e-2, label: "cm", baseLabel: "m" },
+    "m": { dim: [1, 0, 0, 0], factor: 1.0, label: "m", baseLabel: "m" },
+    "km": { dim: [1, 0, 0, 0], factor: 1e3, label: "km", baseLabel: "m" },
+    "in": { dim: [1, 0, 0, 0], factor: 0.0254, label: "in", baseLabel: "m" },
+    "ft": { dim: [1, 0, 0, 0], factor: 0.3048, label: "ft", baseLabel: "m" },
 
     // Area [L^2]
-    "mm^2": { dim: [2, 0, 0, 0], factor: 1e-6, label: "mm²" },
-    "cm^2": { dim: [2, 0, 0, 0], factor: 1e-4, label: "cm²" },
-    "m^2": { dim: [2, 0, 0, 0], factor: 1.0, label: "m²" },
+    "mm^2": { dim: [2, 0, 0, 0], factor: 1e-6, label: "mm²", baseLabel: "m²" },
+    "cm^2": { dim: [2, 0, 0, 0], factor: 1e-4, label: "cm²", baseLabel: "m²" },
+    "m^2": { dim: [2, 0, 0, 0], factor: 1.0, label: "m²", baseLabel: "m²" },
 
     // Volume [L^3]
-    "mm^3": { dim: [3, 0, 0, 0], factor: 1e-9, label: "mm³" },
-    "cm^3": { dim: [3, 0, 0, 0], factor: 1e-6, label: "cm³" },
-    "L": { dim: [3, 0, 0, 0], factor: 1e-3, label: "L" },
-    "m^3": { dim: [3, 0, 0, 0], factor: 1.0, label: "m³" },
+    "mm^3": { dim: [3, 0, 0, 0], factor: 1e-9, label: "mm³", baseLabel: "m³" },
+    "cm^3": { dim: [3, 0, 0, 0], factor: 1e-6, label: "cm³", baseLabel: "m³" },
+    "L": { dim: [3, 0, 0, 0], factor: 1e-3, label: "L", baseLabel: "m³" },
+    "m^3": { dim: [3, 0, 0, 0], factor: 1.0, label: "m³", baseLabel: "m³" },
 
-    // Inertia [L^4]
-    "mm^4": { dim: [4, 0, 0, 0], factor: 1e-12, label: "mm⁴" },
-    "cm^4": { dim: [4, 0, 0, 0], factor: 1e-8, label: "cm⁴" },
-    "m^4": { dim: [4, 0, 0, 0], factor: 1.0, label: "m⁴" },
+    // Polar / Second Moment of Area [L^4]
+    "mm^4": { dim: [4, 0, 0, 0], factor: 1e-12, label: "mm⁴", baseLabel: "m⁴" },
+    "cm^4": { dim: [4, 0, 0, 0], factor: 1e-8, label: "cm⁴", baseLabel: "m⁴" },
+    "m^4": { dim: [4, 0, 0, 0], factor: 1.0, label: "m⁴", baseLabel: "m⁴" },
 
     // Time [T]
-    "s": { dim: [0, 0, 1, 0], factor: 1.0, label: "s" },
-    "min": { dim: [0, 0, 1, 0], factor: 60.0, label: "min" },
-    "h": { dim: [0, 0, 1, 0], factor: 3600.0, label: "h" },
-    "d": { dim: [0, 0, 1, 0], factor: 86400.0, label: "d" },
+    "s": { dim: [0, 0, 1, 0], factor: 1.0, label: "s", baseLabel: "s" },
+    "min": { dim: [0, 0, 1, 0], factor: 60.0, label: "min", baseLabel: "s" },
+    "h": { dim: [0, 0, 1, 0], factor: 3600.0, label: "h", baseLabel: "s" },
+    "d": { dim: [0, 0, 1, 0], factor: 86400.0, label: "d", baseLabel: "s" },
 
-    // Angular velocity [1/T]
-    "rad/s": { dim: [0, 0, -1, 0], factor: 1.0, label: "rad/s" },
-    "rpm": { dim: [0, 0, -1, 0], factor: (2 * Math.PI) / 60.0, label: "rpm" },
-    "Hz": { dim: [0, 0, -1, 0], factor: 2 * Math.PI, label: "Hz" },
+    // Frequency / Rotational Speed / Angular Velocity [1/T]
+    "rad/s": { dim: [0, 0, -1, 0], factor: 1.0, label: "rad/s", baseLabel: "rad/s" },
+    "rpm": { dim: [0, 0, -1, 0], factor: 1 / 60.0, label: "rpm", baseLabel: "s⁻¹" },
+    "Hz": { dim: [0, 0, -1, 0], factor: 1.0, label: "Hz", baseLabel: "s⁻¹" },
 
     // Velocity [L / T]
-    "m/s": { dim: [1, 0, -1, 0], factor: 1.0, label: "m/s" },
-    "km/h": { dim: [1, 0, -1, 0], factor: 1 / 3.6, label: "km/h" },
-    "mm/s": { dim: [1, 0, -1, 0], factor: 1e-3, label: "mm/s" },
+    "m/s": { dim: [1, 0, -1, 0], factor: 1.0, label: "m/s", baseLabel: "m/s" },
+    "km/h": { dim: [1, 0, -1, 0], factor: 1 / 3.6, label: "km/h", baseLabel: "m/s" },
+    "mm/s": { dim: [1, 0, -1, 0], factor: 1e-3, label: "mm/s", baseLabel: "m/s" },
 
     // Mass [M]
-    "g": { dim: [0, 1, 0, 0], factor: 1e-3, label: "g" },
-    "kg": { dim: [0, 1, 0, 0], factor: 1.0, label: "kg" },
-    "ton": { dim: [0, 1, 0, 0], factor: 1000.0, label: "t" },
+    "g": { dim: [0, 1, 0, 0], factor: 1e-3, label: "g", baseLabel: "kg" },
+    "kg": { dim: [0, 1, 0, 0], factor: 1.0, label: "kg", baseLabel: "kg" },
+    "ton": { dim: [0, 1, 0, 0], factor: 1000.0, label: "t", baseLabel: "kg" },
 
     // Force [M * L / T^2]
-    "N": { dim: [1, 1, -2, 0], factor: 1.0, label: "N" },
-    "kN": { dim: [1, 1, -2, 0], factor: 1000.0, label: "kN" },
-    "kgf": { dim: [1, 1, -2, 0], factor: 9.80665, label: "kgf" },
+    "N": { dim: [1, 1, -2, 0], factor: 1.0, label: "N", baseLabel: "N" },
+    "kN": { dim: [1, 1, -2, 0], factor: 1000.0, label: "kN", baseLabel: "N" },
+    "kgf": { dim: [1, 1, -2, 0], factor: 9.80665, label: "kgf", baseLabel: "N" },
 
     // Torque / Energy [M * L^2 / T^2]
-    "N*m": { dim: [2, 1, -2, 0], factor: 1.0, label: "N·m" },
-    "kN*m": { dim: [2, 1, -2, 0], factor: 1000.0, label: "kN·m" },
-    "J": { dim: [2, 1, -2, 0], factor: 1.0, label: "J" },
-    "kJ": { dim: [2, 1, -2, 0], factor: 1000.0, label: "kJ" },
-    "MJ": { dim: [2, 1, -2, 0], factor: 1e6, label: "MJ" },
-    "kWh": { dim: [2, 1, -2, 0], factor: 3.6e6, label: "kWh" },
+    "N*m": { dim: [2, 1, -2, 0], factor: 1.0, label: "N·m", baseLabel: "N·m" },
+    "kN*m": { dim: [2, 1, -2, 0], factor: 1000.0, label: "kN·m", baseLabel: "N·m" },
+    "J": { dim: [2, 1, -2, 0], factor: 1.0, label: "J", baseLabel: "J" },
+    "kJ": { dim: [2, 1, -2, 0], factor: 1000.0, label: "kJ", baseLabel: "J" },
+    "MJ": { dim: [2, 1, -2, 0], factor: 1e6, label: "MJ", baseLabel: "J" },
+    "kWh": { dim: [2, 1, -2, 0], factor: 3.6e6, label: "kWh", baseLabel: "J" },
 
     // Pressure & Stress [M / (L * T^2)]
-    "Pa": { dim: [-1, 1, -2, 0], factor: 1.0, label: "Pa" },
-    "kPa": { dim: [-1, 1, -2, 0], factor: 1000.0, label: "kPa" },
-    "bar": { dim: [-1, 1, -2, 0], factor: 1e5, label: "bar" },
-    "MPa": { dim: [-1, 1, -2, 0], factor: 1e6, label: "MPa" },
-    "N/mm^2": { dim: [-1, 1, -2, 0], factor: 1e6, label: "N/mm²" },
-    "psi": { dim: [-1, 1, -2, 0], factor: 6894.757, label: "psi" },
+    "Pa": { dim: [-1, 1, -2, 0], factor: 1.0, label: "Pa", baseLabel: "Pa" },
+    "kPa": { dim: [-1, 1, -2, 0], factor: 1000.0, label: "kPa", baseLabel: "Pa" },
+    "bar": { dim: [-1, 1, -2, 0], factor: 1e5, label: "bar", baseLabel: "Pa" },
+    "MPa": { dim: [-1, 1, -2, 0], factor: 1e6, label: "MPa", baseLabel: "Pa" },
+    "N/mm^2": { dim: [-1, 1, -2, 0], factor: 1e6, label: "N/mm²", baseLabel: "Pa" },
+    "psi": { dim: [-1, 1, -2, 0], factor: 6894.757293168, label: "psi", baseLabel: "Pa" },
 
     // Power [M * L^2 / T^3]
-    "W": { dim: [2, 1, -3, 0], factor: 1.0, label: "W" },
-    "kW": { dim: [2, 1, -3, 0], factor: 1000.0, label: "kW" },
-    "MW": { dim: [2, 1, -3, 0], factor: 1e6, label: "MW" },
-    "HP": { dim: [2, 1, -3, 0], factor: 745.69987, label: "HP" },
-    "CV": { dim: [2, 1, -3, 0], factor: 735.49875, label: "CV" },
+    "W": { dim: [2, 1, -3, 0], factor: 1.0, label: "W", baseLabel: "W" },
+    "kW": { dim: [2, 1, -3, 0], factor: 1000.0, label: "kW", baseLabel: "W" },
+    "MW": { dim: [2, 1, -3, 0], factor: 1e6, label: "MW", baseLabel: "W" },
+    "HP": { dim: [2, 1, -3, 0], factor: 745.69987, label: "HP", baseLabel: "W" },
+    "CV": { dim: [2, 1, -3, 0], factor: 735.49875, label: "CV", baseLabel: "W" },
 
-    // Volume Flow [L^3 / T]
-    "m^3/s": { dim: [3, 0, -1, 0], factor: 1.0, label: "m³/s" },
-    "m^3/h": { dim: [3, 0, -1, 0], factor: 1 / 3600.0, label: "m³/h" },
-    "L/s": { dim: [3, 0, -1, 0], factor: 1e-3, label: "L/s" },
-    "L/min": { dim: [3, 0, -1, 0], factor: 1 / 60000.0, label: "L/min" },
+    // Volumetric Flow [L^3 / T]
+    "m^3/s": { dim: [3, 0, -1, 0], factor: 1.0, label: "m³/s", baseLabel: "m³/s" },
+    "m^3/h": { dim: [3, 0, -1, 0], factor: 1 / 3600.0, label: "m³/h", baseLabel: "m³/s" },
+    "L/s": { dim: [3, 0, -1, 0], factor: 1e-3, label: "L/s", baseLabel: "m³/s" },
+    "L/min": { dim: [3, 0, -1, 0], factor: 1 / 60000.0, label: "L/min", baseLabel: "m³/s" },
 
     // Mass Flow [M / T]
-    "kg/s": { dim: [0, 1, -1, 0], factor: 1.0, label: "kg/s" },
-    "kg/h": { dim: [0, 1, -1, 0], factor: 1 / 3600.0, label: "kg/h" },
+    "kg/s": { dim: [0, 1, -1, 0], factor: 1.0, label: "kg/s", baseLabel: "kg/s" },
+    "kg/h": { dim: [0, 1, -1, 0], factor: 1 / 3600.0, label: "kg/h", baseLabel: "kg/s" },
 
     // Density [M / L^3]
-    "kg/m^3": { dim: [-3, 1, 0, 0], factor: 1.0, label: "kg/m³" },
+    "kg/m^3": { dim: [-3, 1, 0, 0], factor: 1.0, label: "kg/m³", baseLabel: "kg/m³" },
 
     // Specific Volume [L^3 / M]
-    "m^3/kg": { dim: [3, -1, 0, 0], factor: 1.0, label: "m³/kg" },
+    "m^3/kg": { dim: [3, -1, 0, 0], factor: 1.0, label: "m³/kg", baseLabel: "m³/kg" },
 
     // Kinematic Viscosity [L^2 / T]
-    "m^2/s": { dim: [2, 0, -1, 0], factor: 1.0, label: "m²/s" },
-    "cSt": { dim: [2, 0, -1, 0], factor: 1e-6, label: "cSt" }
+    "m^2/s": { dim: [2, 0, -1, 0], factor: 1.0, label: "m²/s", baseLabel: "m²/s" },
+    "cSt": { dim: [2, 0, -1, 0], factor: 1e-6, label: "cSt", baseLabel: "m²/s" }
   };
 
   static normalizeUnitKey(u) {
     if (!u) return "";
-    let s = u.trim();
+    const s = String(u).trim();
     if (s === "N·m" || s === "N.m") return "N*m";
     if (s === "m3/h" || s === "m³/h") return "m^3/h";
+    if (s === "m3/s" || s === "m³/s") return "m^3/s";
     if (s === "m2" || s === "m²") return "m^2";
     if (s === "mm2" || s === "mm²") return "mm^2";
     if (s === "mm4" || s === "mm⁴") return "mm^4";
     if (s === "kg/m3" || s === "kg/m³") return "kg/m^3";
     if (s === "m3/kg" || s === "m³/kg") return "m^3/kg";
+    if (s === "m2/s" || s === "m²/s") return "m^2/s";
     return s;
   }
 
   static getUnitInfo(unitStr) {
     const key = this.normalizeUnitKey(unitStr);
-    return this.UNITS[key] || { dim: [0, 0, 0, 0], factor: 1.0, label: unitStr };
+    return (
+      this.UNITS[key] || {
+        dim: [0, 0, 0, 0],
+        factor: 1.0,
+        label: unitStr || "",
+        baseLabel: unitStr || ""
+      }
+    );
   }
 
   static toBase(val, unitStr) {
@@ -136,22 +192,83 @@ class UnitRegistry {
     return baseVal / info.factor;
   }
 
+  static areDimensionsEqual(u1, u2) {
+    const info1 = this.getUnitInfo(u1);
+    const info2 = this.getUnitInfo(u2);
+    return info1.dim.every((d, i) => d === info2.dim[i]);
+  }
+
   static convert(val, fromUnit, toUnit) {
     const u1 = this.normalizeUnitKey(fromUnit);
     const u2 = this.normalizeUnitKey(toUnit);
     if (u1 === u2) return val;
-
-    const info1 = this.getUnitInfo(u1);
-    const info2 = this.getUnitInfo(u2);
-
-    // Dimension check
-    const sameDim = info1.dim.every((d, i) => d === info2.dim[i]);
-    if (!sameDim) {
-      console.warn(`Incompatibilidad dimensional entre '${fromUnit}' y '${toUnit}'`);
+    if (!this.areDimensionsEqual(u1, u2)) {
+      throw new Error(`Incompatibilidad dimensional entre '${fromUnit}' y '${toUnit}'.`);
     }
+    const baseVal = this.toBase(val, u1);
+    return this.fromBase(baseVal, u2);
+  }
+}
 
-    const baseVal = val * info1.factor;
-    return baseVal / info2.factor;
+class MathFormatter {
+  static SYMBOL_MAP = {
+    omega: "<var>&omega;</var>",
+    tau_max: "<var>&tau;</var><sub>max</sub>",
+    tau_adm: "<var>&tau;</var><sub>adm</sub>",
+    m_dot: "<var>m&#775;</var>",
+    v_esp: "<var>v</var><sub>esp</sub>",
+    D_ext: "<var>D</var><sub>ext</sub>",
+    d_int: "<var>d</var><sub>int</sub>",
+    Q_vol: "<var>Q</var><sub>vol</sub>",
+    vel_flujo: "<var>v</var><sub>flujo</sub>",
+    v_adm: "<var>v</var><sub>adm</sub>",
+    P_dis: "<var>P</var><sub>dis</sub>",
+    R_int: "<var>R</var><sub>int</sub>",
+    S_adm: "<var>S</var><sub>adm</sub>",
+    E_junta: "<var>E</var><sub>junta</sub>",
+    t_comercial: "<var>t</var><sub>com</sub>",
+    t_min_asme: "<var>t</var><sub>min</sub>",
+    Q_m3h: "<var>Q</var>",
+    D_mm: "<var>D</var>",
+    eps: "<var>&varepsilon;</var>",
+    L_m: "<var>L</var>",
+    H_estatica: "<var>H</var><sub>est</sub>",
+    rho: "<var>&rho;</var>",
+    nu: "<var>&nu;</var>",
+    v_flujo: "<var>v</var><sub>flujo</sub>",
+    f_darcy: "<var>f</var>",
+    hf_perdida: "<var>h</var><sub>f</sub>",
+    H_manometrica: "<var>H</var><sub>man</sub>",
+    Pot_hidraulica: "<var>P</var><sub>h</sub>"
+  };
+
+  static formatSymbolHtml(sym) {
+    if (this.SYMBOL_MAP[sym]) return this.SYMBOL_MAP[sym];
+    const parts = String(sym).split("_");
+    if (parts.length === 2 && parts[0] && parts[1]) {
+      return `<var>${escapeHtml(parts[0])}</var><sub>${escapeHtml(parts[1])}</sub>`;
+    }
+    return `<var>${escapeHtml(sym)}</var>`;
+  }
+
+  static formatExpressionHtml(exprStr) {
+    const safe = escapeHtml(exprStr);
+    return safe
+      .replace(/\bMath\.PI\b|\bpi\b/g, "&pi;")
+      .replace(/\bMath\.log10\b|\blog10\b/g, "log<sub>10</sub>")
+      .replace(/\bMath\.sqrt\b|\bsqrt\b/g, "&radic;")
+      .replace(/\*\*([0-9.]+)/g, "<sup>$1</sup>")
+      .replace(/\s\*\s/g, " &middot; ")
+      .replace(/\s-\s/g, " &minus; ")
+      .replace(/<=/g, "&le;")
+      .replace(/>=/g, "&ge;");
+  }
+
+  static formatOperatorHtml(op) {
+    if (op === "<=") return "&le;";
+    if (op === ">=") return "&ge;";
+    if (op === "!=") return "&ne;";
+    return escapeHtml(op);
   }
 }
 
@@ -162,39 +279,60 @@ class EcrEngine {
     this.equations = {};
     this.checks = [];
     this.executionOrder = [];
-    this.results = {};
     this.graph = { nodes: [], edges: [] };
     this.errors = [];
     this.warnings = [];
-    
+
     this._init();
   }
 
   _init() {
-    this.project.variables.forEach(v => {
+    (this.project.variables || []).forEach((v) => {
+      const val = v.valor !== undefined && v.valor !== null ? Number(v.valor) : null;
       this.variables[v.simbolo] = {
         ...v,
-        current_value: v.valor !== undefined ? Number(v.valor) : null
+        current_value: val,
+        si_value: val !== null ? UnitRegistry.toBase(val, v.unidad) : null
       };
     });
 
-    this.project.equations.forEach(eq => {
+    (this.project.equations || []).forEach((eq) => {
       this.equations[eq.id] = { ...eq };
     });
 
-    this.checks = (this.project.checks || []).map(c => ({ ...c }));
+    this.checks = (this.project.checks || []).map((c) => ({ ...c }));
   }
 
-  /**
-   * Extract variable symbols referenced in an arithmetic expression string
-   */
+  setVariableValue(symbol, newVal) {
+    const v = this.variables[symbol];
+    if (!v) return;
+    v.valor = newVal;
+    v.current_value = newVal;
+    v.si_value = UnitRegistry.toBase(newVal, v.unidad);
+    const projVar = (this.project.variables || []).find((pv) => pv.simbolo === symbol);
+    if (projVar) projVar.valor = newVal;
+  }
+
   extractDependencies(exprStr) {
-    const rhs = exprStr.includes("=") ? exprStr.split("=")[1] : exprStr;
-    // Regex for identifiers: letters, underscores, followed by alphanumeric
+    const rhs = exprStr.includes("=") ? exprStr.split("=").slice(1).join("=") : exprStr;
     const matches = rhs.match(/\b[a-zA-Z_][a-zA-Z0-9_]*\b/g) || [];
-    const reserved = new Set(["Math", "log10", "log", "exp", "sqrt", "pow", "sin", "cos", "tan", "pi", "PI", "abs"]);
+    const reserved = new Set([
+      "Math",
+      "log10",
+      "log",
+      "ln",
+      "exp",
+      "sqrt",
+      "pow",
+      "sin",
+      "cos",
+      "tan",
+      "pi",
+      "PI",
+      "abs"
+    ]);
     const symbols = new Set();
-    matches.forEach(m => {
+    matches.forEach((m) => {
       if (!reserved.has(m) && this.variables[m]) {
         symbols.add(m);
       }
@@ -202,71 +340,63 @@ class EcrEngine {
     return Array.from(symbols);
   }
 
-  /**
-   * Build Directed Acyclic Graph (DAG) and detect circular dependencies
-   */
   buildGraphAndSort() {
-    const adj = {}; // node -> list of dependent nodes
+    const adj = {};
     const inDegree = {};
     const nodes = new Set();
     const edges = [];
 
-    // All variables are nodes
-    Object.keys(this.variables).forEach(sym => {
+    Object.keys(this.variables).forEach((sym) => {
       nodes.add(sym);
       adj[sym] = [];
       inDegree[sym] = 0;
     });
 
-    // Equations create edges: input_var -> output_var
-    Object.values(this.equations).forEach(eq => {
+    Object.values(this.equations).forEach((eq) => {
       const outVar = eq.output_var;
+      if (!this.variables[outVar]) {
+        throw new Error(`La ecuación '${eq.nombre || eq.id}' refiere a la variable no declarada '${outVar}'.`);
+      }
       const inVars = this.extractDependencies(eq.expresion);
-      
-      inVars.forEach(inVar => {
+      inVars.forEach((inVar) => {
         adj[inVar].push(outVar);
         inDegree[outVar] = (inDegree[outVar] || 0) + 1;
         edges.push({ from: inVar, to: outVar, eqId: eq.id });
       });
     });
 
-    // Kahn's algorithm for topological sorting
+    // Kahn's topological sort
     const queue = [];
-    nodes.forEach(node => {
-      if (inDegree[node] === 0) {
-        queue.push(node);
-      }
+    nodes.forEach((node) => {
+      if (inDegree[node] === 0) queue.push(node);
     });
 
     const sorted = [];
     while (queue.length > 0) {
       const u = queue.shift();
       sorted.push(u);
-
-      (adj[u] || []).forEach(v => {
+      (adj[u] || []).forEach((v) => {
         inDegree[v]--;
-        if (inDegree[v] === 0) {
-          queue.push(v);
-        }
+        if (inDegree[v] === 0) queue.push(v);
       });
     }
 
     if (sorted.length < nodes.size) {
-      // Find remaining nodes with inDegree > 0 (cycle detected!)
-      const cycleNodes = Array.from(nodes).filter(n => inDegree[n] > 0);
-      throw new Error(`Dependencia circular detectada entre las variables: ${cycleNodes.join(" <-> ")}`);
+      const cycleNodes = Array.from(nodes).filter((n) => inDegree[n] > 0);
+      throw new Error(
+        `Dependencia circular detectada entre las variables: ${cycleNodes.join(" → ")}. El cálculo no puede evaluarse.`
+      );
     }
 
-    // Map sorted variable order to equation execution order
     const eqOrder = [];
-    sorted.forEach(sym => {
-      const eq = Object.values(this.equations).find(e => e.output_var === sym);
+    sorted.forEach((sym) => {
+      const eq = Object.values(this.equations).find((e) => e.output_var === sym);
       if (eq) eqOrder.push(eq.id);
     });
 
     this.executionOrder = eqOrder;
     this.graph = {
-      nodes: Array.from(nodes).map(n => ({
+      nodes: Array.from(nodes).map((n) => ({
         id: n,
         label: n,
         type: this.variables[n].tipo
@@ -277,12 +407,19 @@ class EcrEngine {
     return eqOrder;
   }
 
-  /**
-   * Evaluate the complete calculation project in topological order
-   */
   calculate() {
     this.errors = [];
     this.warnings = [];
+
+    // Recompute SI base for all input variables
+    Object.values(this.variables).forEach((v) => {
+      if (v.tipo === "entrada") {
+        v.si_value = v.current_value !== null ? UnitRegistry.toBase(v.current_value, v.unidad) : null;
+      } else {
+        v.current_value = null;
+        v.si_value = null;
+      }
+    });
 
     try {
       this.buildGraphAndSort();
@@ -291,19 +428,16 @@ class EcrEngine {
       return false;
     }
 
-    // Evaluate each equation in order
-    this.executionOrder.forEach(eqId => {
+    this.executionOrder.forEach((eqId) => {
       const eq = this.equations[eqId];
       try {
         this._evaluateEquation(eq);
       } catch (err) {
-        this.errors.push(`Error en ecuación '${eq.nombre}': ${err.message}`);
+        this.errors.push(`Error en '${eq.nombre || eq.id}': ${err.message}`);
       }
     });
 
-    // Evaluate checks
     this._evaluateChecks();
-
     return this.errors.length === 0;
   }
 
@@ -312,151 +446,183 @@ class EcrEngine {
     const targetVar = this.variables[outSym];
     if (!targetVar) throw new Error(`Variable de salida '${outSym}' no declarada.`);
 
-    // Extract RHS expression
-    let expr = eq.expresion.includes("=") ? eq.expresion.split("=")[1].trim() : eq.expresion.trim();
+    const rhs = eq.expresion.includes("=")
+      ? eq.expresion.split("=").slice(1).join("=").trim()
+      : eq.expresion.trim();
 
-    // Replace Python power syntax '**' with JavaScript '**' (identical in ES7)
-    // Replace Math functions if necessary
-    const deps = this.extractDependencies(expr);
+    // Basic syntactic allowlist check before evaluation
+    if (/[;{}\[\]`$\\]|window|document|eval|Function|constructor|proto/i.test(rhs)) {
+      throw new Error("La expresión contiene tokens no permitidos.");
+    }
 
-    // Build context with current variable values in their declared units
-    // Notice: equations in ECR are formulated so that either:
-    // a) All variables are evaluated in coherent SI base units and converted to output_unit, OR
-    // b) Evaluated directly with declared units.
-    // In our robust engine, we convert inputs to SI base, evaluate, and convert to target declared unit.
+    const deps = this.extractDependencies(rhs);
     const contextSI = {};
     const contextDeclared = {};
-    const substTokens = {};
 
-    deps.forEach(sym => {
+    deps.forEach((sym) => {
       const v = this.variables[sym];
-      if (v.current_value === null || v.current_value === undefined) {
-        throw new Error(`Variable requerida '${sym}' aún no posee un valor numérico calculado.`);
+      if (v.current_value === null || v.current_value === undefined || Number.isNaN(v.current_value)) {
+        throw new Error(`La variable '${sym}' no posee un valor numérico válido.`);
       }
       contextDeclared[sym] = v.current_value;
       contextSI[sym] = UnitRegistry.toBase(v.current_value, v.unidad);
-      substTokens[sym] = `${v.current_value} [${v.unidad}]`;
     });
 
-    // Evaluate JavaScript expression
-    // We provide Math functions in local scope
+    const helperNames = ["Math", "pi", "PI", "log10", "log", "ln", "sqrt", "pow", "abs", "sin", "cos", "tan", "exp"];
+    const helperVals = [
+      Math,
+      Math.PI,
+      Math.PI,
+      Math.log10,
+      Math.log,
+      Math.log,
+      Math.sqrt,
+      Math.pow,
+      Math.abs,
+      Math.sin,
+      Math.cos,
+      Math.tan,
+      Math.exp
+    ];
+
     const evalFunc = new Function(
-      "Math",
-      ...Object.keys(contextDeclared),
-      `return (${expr});`
+      ...helperNames,
+      ...Object.keys(contextSI),
+      `"use strict"; return (${rhs});`
     );
 
-    let rawResult = evalFunc(Math, ...Object.values(contextDeclared));
-
-    // Special unit handling: if output unit is MPa and calculation was in N and mm:
-    // T [N*m] * (d/2) [mm] / J [mm^4] => N*m * mm / mm^4 = N*1000mm * mm / mm^4 = 1000 N/mm^2 = 1000 MPa.
-    // In mechanical torsion: T is in N*m, but d and J are in mm.
-    // If formula is T * (d/2) / J, T must be converted to N*mm (T * 1000) to yield MPa directly!
-    if (eq.id === "tension_cortante") {
-      const T_Nmm = contextDeclared["T"] * 1000.0; // N*m to N*mm
-      rawResult = (T_Nmm * (contextDeclared["d"] / 2)) / contextDeclared["J"];
-    } else if (eq.id === "vel_angular") {
-      rawResult = (2 * Math.PI * contextDeclared["n"]) / 60.0; // rpm to rad/s
-    } else if (eq.id === "area_paso") {
-      // d_int in mm -> Area in m^2
-      const d_m = contextDeclared["d_int"] / 1000.0;
-      rawResult = (Math.PI * d_m * d_m) / 4.0;
-    } else if (eq.id === "velocidad_vapor") {
-      // Q_vol in m^3/h -> m^3/s / Area in m^2
-      const Q_m3s = contextDeclared["Q_vol"] / 3600.0;
-      rawResult = Q_m3s / contextDeclared["Area"];
-    } else if (eq.id === "velocidad_tubo") {
-      // Q in m^3/h, D in mm -> v in m/s
-      const Q_m3s = contextDeclared["Q_m3h"] / 3600.0;
-      const D_m = contextDeclared["D_mm"] / 1000.0;
-      const area = (Math.PI * D_m * D_m) / 4.0;
-      rawResult = Q_m3s / area;
-    } else if (eq.id === "num_reynolds") {
-      // v in m/s, D in mm -> m, nu in m^2/s
-      const D_m = contextDeclared["D_mm"] / 1000.0;
-      rawResult = (contextDeclared["v_flujo"] * D_m) / contextDeclared["nu"];
-    } else if (eq.id === "perdida_darcy") {
-      // f * (L/D) * v^2 / 2g
-      const D_m = contextDeclared["D_mm"] / 1000.0;
-      rawResult = contextDeclared["f_darcy"] * (contextDeclared["L_m"] / D_m) * (Math.pow(contextDeclared["v_flujo"], 2) / (2 * 9.80665));
-    } else if (eq.id === "potencia_bomba") {
-      // rho * g * Q * H / 1000 -> kW
-      const Q_m3s = contextDeclared["Q_m3h"] / 3600.0;
-      rawResult = (contextDeclared["rho"] * 9.80665 * Q_m3s * contextDeclared["H_manometrica"]) / 1000.0;
+    const resultSI = evalFunc(...helperVals, ...Object.values(contextSI));
+    if (typeof resultSI !== "number" || !Number.isFinite(resultSI)) {
+      throw new Error("El resultado evaluado no es un número finito (verifique divisores nulos o argumentos).");
     }
 
-    targetVar.current_value = rawResult;
+    const targetUnit = targetVar.unidad || eq.output_unit || "";
+    const resultDeclared = UnitRegistry.fromBase(resultSI, targetUnit);
 
-    // Generate KaTeX substitution string
-    const substLatex = this._buildSubstitutionLatex(eq, contextDeclared, rawResult);
-
-    eq.calculated_value = rawResult;
-    eq.substitution_latex = substLatex;
+    targetVar.si_value = resultSI;
+    targetVar.current_value = resultDeclared;
+    eq.calculated_value = resultDeclared;
+    eq.calculated_si = resultSI;
+    eq.substitution_html = this._buildSubstitutionHtml(eq, contextDeclared, contextSI);
   }
 
-  _buildSubstitutionLatex(eq, contextDeclared, result) {
+  _buildSubstitutionHtml(eq, contextDeclared, contextSI) {
     const outVar = this.variables[eq.output_var];
-    const unitLabel = UnitRegistry.getUnitInfo(outVar.unidad).label || outVar.unidad;
+    const rhs = eq.expresion.includes("=")
+      ? eq.expresion.split("=").slice(1).join("=").trim()
+      : eq.expresion.trim();
 
-    // Generate readable formula with substituted values
-    let substStr = eq.expresion.split("=")[1].trim();
-    Object.keys(contextDeclared).forEach(sym => {
-      const v = this.variables[sym];
-      const u = UnitRegistry.getUnitInfo(v.unidad).label || v.unidad;
-      const regex = new RegExp(`\\b${sym}\\b`, "g");
-      substStr = substStr.replace(regex, `(${Number(contextDeclared[sym]).toLocaleString("es-AR", { maximumFractionDigits: 3 })} \\, \\text{${u}})`);
-    });
+    let substDeclared = escapeHtml(rhs);
+    let substSI = escapeHtml(rhs);
+    let usesNonBaseInput = false;
 
-    const resFormatted = Number(result).toLocaleString("es-AR", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 3
-    });
+    Object.keys(contextDeclared)
+      .sort((a, b) => b.length - a.length)
+      .forEach((sym) => {
+        const v = this.variables[sym];
+        const uInfo = UnitRegistry.getUnitInfo(v.unidad);
+        const unitLbl = uInfo.label && uInfo.label !== "—" ? ` ${escapeHtml(uInfo.label)}` : "";
+        const baseLbl = uInfo.baseLabel && uInfo.baseLabel !== "—" ? ` ${escapeHtml(uInfo.baseLabel)}` : "";
+        if (Math.abs(uInfo.factor - 1.0) > 1e-12) usesNonBaseInput = true;
 
-    return `
-      ${eq.latex_formula} \\implies ${outVar.simbolo} = ${resFormatted} \\, \\text{${unitLabel}}
-    `;
+        const declToken = `(${formatEngineeringNumberHtml(contextDeclared[sym], 4)}<span class="m-unit">${unitLbl}</span>)`;
+        const siToken = `(${formatEngineeringNumberHtml(contextSI[sym], 4)}<span class="m-unit">${baseLbl}</span>)`;
+        const regex = new RegExp(`\\b${sym}\\b`, "g");
+        substDeclared = substDeclared.replace(regex, declToken);
+        substSI = substSI.replace(regex, siToken);
+      });
+
+    const pretty = (s) =>
+      s
+        .replace(/\bMath\.PI\b|\bpi\b/g, "&pi;")
+        .replace(/\bMath\.log10\b|\blog10\b/g, "log<sub>10</sub>")
+        .replace(/\bMath\.sqrt\b|\bsqrt\b/g, "&radic;")
+        .replace(/\*\*([0-9.]+)/g, "<sup>$1</sup>")
+        .replace(/\s\*\s/g, " &middot; ")
+        .replace(/\s-\s/g, " &minus; ");
+
+    const lhsSym = MathFormatter.formatSymbolHtml(outVar.simbolo);
+    return {
+      declared: `${lhsSym} = ${pretty(substDeclared)}`,
+      si: usesNonBaseInput ? `${lhsSym} = ${pretty(substSI)}` : null
+    };
   }
 
   _evaluateChecks() {
-    this.checks.forEach(chk => {
-      const lhsVal = this.variables[chk.lhs_var]?.current_value;
-      let rhsVal = 0;
+    this.checks.forEach((chk) => {
+      const lhsObj = this.variables[chk.lhs_var];
+      const lhsVal = lhsObj ? lhsObj.current_value : NaN;
+      const lhsUnit = lhsObj ? lhsObj.unidad : "";
+      const lhsSI = lhsObj && lhsVal !== null ? UnitRegistry.toBase(lhsVal, lhsUnit) : NaN;
+
+      let rhsVal = NaN;
+      let rhsSI = NaN;
+      let rhsUnit = chk.rhs_unit || lhsUnit;
       let rhsLabel = "";
 
       if (chk.rhs_var && this.variables[chk.rhs_var]) {
-        rhsVal = this.variables[chk.rhs_var].current_value;
-        rhsLabel = `${chk.rhs_var} (${Number(rhsVal).toLocaleString("es-AR", { maximumFractionDigits: 2 })} ${this.variables[chk.rhs_var].unidad})`;
+        const rhsObj = this.variables[chk.rhs_var];
+        rhsVal = rhsObj.current_value;
+        rhsUnit = rhsObj.unidad;
+        rhsSI = rhsVal !== null ? UnitRegistry.toBase(rhsVal, rhsUnit) : NaN;
+        const rLbl = UnitRegistry.getUnitInfo(rhsUnit).label;
+        rhsLabel = `${chk.rhs_var} (${formatEngineeringNumber(rhsVal, 3)}${rLbl && rLbl !== "—" ? " " + rLbl : ""})`;
+        if (!UnitRegistry.areDimensionsEqual(lhsUnit, rhsUnit)) {
+          this.warnings.push(
+            `Verificación '${chk.id}': dimensiones incompatibles entre '${chk.lhs_var}' (${lhsUnit}) y '${chk.rhs_var}' (${rhsUnit}).`
+          );
+        }
       } else if (chk.rhs_val !== undefined) {
-        rhsVal = chk.rhs_val;
-        rhsLabel = `${rhsVal}`;
+        rhsVal = Number(chk.rhs_val);
+        rhsSI = UnitRegistry.toBase(rhsVal, rhsUnit);
+        const rLbl = UnitRegistry.getUnitInfo(rhsUnit).label;
+        rhsLabel = `${formatEngineeringNumber(rhsVal, 3)}${rLbl && rLbl !== "—" ? " " + rLbl : ""}`;
       }
 
       let isPass = false;
       let margin = 0;
 
-      if (chk.op === "<=") {
-        isPass = lhsVal <= rhsVal;
-        margin = rhsVal > 0 ? ((rhsVal - lhsVal) / rhsVal) * 100 : 0;
-      } else if (chk.op === ">=") {
-        isPass = lhsVal >= rhsVal;
-        margin = rhsVal > 0 ? ((lhsVal - rhsVal) / rhsVal) * 100 : 0;
-      } else if (chk.op === "<") {
-        isPass = lhsVal < rhsVal;
-        margin = rhsVal > 0 ? ((rhsVal - lhsVal) / rhsVal) * 100 : 0;
-      } else if (chk.op === ">") {
-        isPass = lhsVal > rhsVal;
-        margin = rhsVal > 0 ? ((lhsVal - rhsVal) / rhsVal) * 100 : 0;
+      if (Number.isFinite(lhsSI) && Number.isFinite(rhsSI)) {
+        if (chk.op === "<=") {
+          isPass = lhsSI <= rhsSI;
+          margin = rhsSI !== 0 ? ((rhsSI - lhsSI) / Math.abs(rhsSI)) * 100 : 0;
+        } else if (chk.op === ">=") {
+          isPass = lhsSI >= rhsSI;
+          margin = rhsSI !== 0 ? ((lhsSI - rhsSI) / Math.abs(rhsSI)) * 100 : 0;
+        } else if (chk.op === "<") {
+          isPass = lhsSI < rhsSI;
+          margin = rhsSI !== 0 ? ((rhsSI - lhsSI) / Math.abs(rhsSI)) * 100 : 0;
+        } else if (chk.op === ">") {
+          isPass = lhsSI > rhsSI;
+          margin = rhsSI !== 0 ? ((lhsSI - rhsSI) / Math.abs(rhsSI)) * 100 : 0;
+        }
       }
 
-      const safetyFactor = (lhsVal > 0 && rhsVal > 0) ? (chk.op.includes("<") ? rhsVal / lhsVal : lhsVal / rhsVal) : 1.0;
+      const safetyFactor =
+        Number.isFinite(lhsSI) && Number.isFinite(rhsSI) && lhsSI > 0 && rhsSI > 0
+          ? chk.op.includes("<")
+            ? rhsSI / lhsSI
+            : lhsSI / rhsSI
+          : null;
 
       chk.lhs_val = lhsVal;
+      chk.lhs_unit = UnitRegistry.getUnitInfo(lhsUnit).label;
       chk.rhs_eval = rhsVal;
+      chk.rhs_unit_label = UnitRegistry.getUnitInfo(rhsUnit).label;
       chk.rhs_label = rhsLabel;
       chk.is_pass = isPass;
       chk.margin_pct = margin;
       chk.safety_factor = safetyFactor;
-      chk.status = isPass ? "VERIFICADO" : "RECHAZADO (NO CUMPLE)";
+      chk.status = isPass ? "CONFORME" : "NO CONFORME";
     });
   }
+}
+
+if (typeof window !== "undefined") {
+  window.escapeHtml = escapeHtml;
+  window.formatEngineeringNumber = formatEngineeringNumber;
+  window.formatEngineeringNumberHtml = formatEngineeringNumberHtml;
+  window.UnitRegistry = UnitRegistry;
+  window.MathFormatter = MathFormatter;
+  window.EcrEngine = EcrEngine;
 }

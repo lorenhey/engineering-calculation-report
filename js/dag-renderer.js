@@ -1,22 +1,25 @@
 /**
- * engineering-calculation-report (ECR) - DAG Dependency Graph Renderer
- * Renders an interactive SVG Directed Acyclic Graph showing calculation dependencies,
- * execution levels, variable types, and values.
+ * engineering-calculation-report (ECR) — Technical DAG Dependency Diagram Renderer
+ * Renders a crisp schematic SVG Directed Acyclic Graph (Kahn topological levels)
+ * styled strictly with CSS custom properties for Light/Dark monochrome legibility.
+ * Dedicated to the Public Domain under CC0 1.0 Universal.
  */
 
 class DagRenderer {
   constructor(containerId, options = {}) {
-    this.container = typeof containerId === "string" ? document.getElementById(containerId) : containerId;
+    this.container =
+      typeof containerId === "string" ? document.getElementById(containerId) : containerId;
     this.options = {
-      nodeWidth: 150,
-      nodeHeight: 65,
-      levelSpacing: 210,
-      nodeSpacing: 95,
-      padding: 40,
+      nodeWidth: 188,
+      nodeHeight: 74,
+      levelSpacing: 244,
+      nodeSpacing: 28,
+      paddingTop: 48,
+      paddingX: 32,
+      paddingBottom: 32,
       ...options
     };
-    this.selectedNode = null;
-    this.hoveredNode = null;
+    this.selectedNodeId = null;
     this.onNodeClick = null;
   }
 
@@ -27,36 +30,26 @@ class DagRenderer {
 
     const { nodes, edges } = engine.graph;
     if (!nodes || nodes.length === 0) {
-      this.container.innerHTML = `<div class="dag-empty">No hay variables ni dependencias para graficar en este proyecto.</div>`;
+      this.container.innerHTML =
+        '<p class="dag-empty">No hay variables ni dependencias para representar en este proyecto.</p>';
       return;
     }
 
-    // 1. Calculate topological levels (ranks) for each node
+    // 1. Compute longest-path topological ranks from input sources
     const levels = {};
-    const inEdges = {};
-    const outEdges = {};
-
-    nodes.forEach(n => {
+    nodes.forEach((n) => {
       levels[n.id] = 0;
-      inEdges[n.id] = [];
-      outEdges[n.id] = [];
     });
 
-    edges.forEach(e => {
-      if (inEdges[e.to]) inEdges[e.to].push(e.from);
-      if (outEdges[e.from]) outEdges[e.from].push(e.to);
-    });
-
-    // Compute levels iteratively (longest path from sources)
     let changed = true;
     let iterations = 0;
     while (changed && iterations < nodes.length * 2) {
       changed = false;
       iterations++;
-      edges.forEach(e => {
-        const sourceLvl = levels[e.from] || 0;
-        if (levels[e.to] <= sourceLvl) {
-          levels[e.to] = sourceLvl + 1;
+      edges.forEach((e) => {
+        const srcLvl = levels[e.from] || 0;
+        if (levels[e.to] <= srcLvl) {
+          levels[e.to] = srcLvl + 1;
           changed = true;
         }
       });
@@ -65,23 +58,33 @@ class DagRenderer {
     // 2. Group nodes by level
     const maxLevel = Math.max(...Object.values(levels), 0);
     const levelColumns = Array.from({ length: maxLevel + 1 }, () => []);
-
-    nodes.forEach(n => {
-      const lvl = levels[n.id];
-      levelColumns[lvl].push(n);
+    nodes.forEach((n) => {
+      levelColumns[levels[n.id]].push(n);
     });
 
-    // 3. Compute coordinates
-    const { nodeWidth, nodeHeight, levelSpacing, nodeSpacing, padding } = this.options;
-    const maxNodesInCol = Math.max(...levelColumns.map(col => col.length));
-    const totalHeight = Math.max(480, maxNodesInCol * (nodeHeight + nodeSpacing) + padding * 2);
-    const totalWidth = Math.max(760, (maxLevel + 1) * levelSpacing + padding * 2);
+    // 3. Layout geometry
+    const {
+      nodeWidth,
+      nodeHeight,
+      levelSpacing,
+      nodeSpacing,
+      paddingTop,
+      paddingX,
+      paddingBottom
+    } = this.options;
+    const maxNodesInCol = Math.max(...levelColumns.map((col) => col.length), 1);
+    const contentHeight = maxNodesInCol * nodeHeight + (maxNodesInCol - 1) * nodeSpacing;
+    const totalHeight = Math.max(360, paddingTop + contentHeight + paddingBottom);
+    const totalWidth = Math.max(
+      720,
+      paddingX * 2 + maxLevel * levelSpacing + nodeWidth
+    );
 
     const positions = {};
     levelColumns.forEach((col, colIdx) => {
-      const colX = padding + colIdx * levelSpacing;
-      const colHeight = col.length * (nodeHeight + nodeSpacing) - nodeSpacing;
-      const startY = (totalHeight - colHeight) / 2;
+      const colX = paddingX + colIdx * levelSpacing;
+      const colHeight = col.length * nodeHeight + (col.length - 1) * nodeSpacing;
+      const startY = paddingTop + (totalHeight - paddingTop - paddingBottom - colHeight) / 2;
 
       col.forEach((node, rowIdx) => {
         positions[node.id] = {
@@ -93,171 +96,179 @@ class DagRenderer {
     });
 
     // 4. Construct SVG DOM
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
     svg.setAttribute("viewBox", `0 0 ${totalWidth} ${totalHeight}`);
+    svg.setAttribute("width", String(totalWidth));
+    svg.setAttribute("height", String(totalHeight));
     svg.setAttribute("class", "ecr-dag-svg");
-    svg.style.width = "100%";
-    svg.style.height = "100%";
-    svg.style.minHeight = "460px";
+    svg.setAttribute("role", "img");
+    svg.setAttribute(
+      "aria-label",
+      "Grafo acíclico dirigido de dependencias entre variables y ecuaciones"
+    );
 
-    // Defs: markers and filters
-    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    // Arrowhead markers (styled via CSS class so they adapt to Light/Dark themes)
+    const defs = document.createElementNS(svgNS, "defs");
     defs.innerHTML = `
-      <marker id="arrow-normal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+      <marker id="ecr-arrow-normal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 1.5 L 9.5 5 L 0 8.5 z" class="dag-arrow-normal" />
       </marker>
-      <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M 0 0.5 L 10 5 L 0 9.5 z" fill="#00e5ff" />
+      <marker id="ecr-arrow-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 1.5 L 9.5 5 L 0 8.5 z" class="dag-arrow-active" />
       </marker>
-      <filter id="glow-cyan" x="-20%" y="-20%" width="140%" height="140%">
-        <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#00e5ff" flood-opacity="0.35"/>
-      </filter>
-      <filter id="glow-amber" x="-20%" y="-20%" width="140%" height="140%">
-        <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#ffb74d" flood-opacity="0.35"/>
-      </filter>
-      <filter id="shadow-card" x="-10%" y="-10%" width="120%" height="120%">
-        <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000" flood-opacity="0.4"/>
-      </filter>
     `;
     svg.appendChild(defs);
 
-    // Grid / Level guides
-    const guidesGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    // Column headers and subtle guide rules
+    const guidesGroup = document.createElementNS(svgNS, "g");
     guidesGroup.setAttribute("class", "dag-guides");
     levelColumns.forEach((_, colIdx) => {
-      const colX = padding + colIdx * levelSpacing + nodeWidth / 2;
-      const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      text.setAttribute("x", colX);
-      text.setAttribute("y", 22);
+      const centerX = paddingX + colIdx * levelSpacing + nodeWidth / 2;
+      const text = document.createElementNS(svgNS, "text");
+      text.setAttribute("x", String(centerX));
+      text.setAttribute("y", "24");
       text.setAttribute("text-anchor", "middle");
       text.setAttribute("class", "dag-level-label");
-      text.textContent = colIdx === 0 ? "ENTRADAS" : `NIVEL DE CÁLCULO ${colIdx}`;
+      text.textContent = colIdx === 0 ? "Nivel 0 — Entradas" : `Nivel ${colIdx}`;
       guidesGroup.appendChild(text);
 
-      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-      line.setAttribute("x1", colX);
-      line.setAttribute("y1", 30);
-      line.setAttribute("x2", colX);
-      line.setAttribute("y2", totalHeight - 15);
+      const line = document.createElementNS(svgNS, "line");
+      line.setAttribute("x1", String(centerX));
+      line.setAttribute("y1", "34");
+      line.setAttribute("x2", String(centerX));
+      line.setAttribute("y2", String(totalHeight - 16));
       line.setAttribute("class", "dag-column-line");
       guidesGroup.appendChild(line);
     });
     svg.appendChild(guidesGroup);
 
-    // Edges Group
-    const edgesGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    // Edges
+    const edgesGroup = document.createElementNS(svgNS, "g");
     edgesGroup.setAttribute("class", "dag-edges");
-
     const edgeElements = [];
-    edges.forEach(e => {
+
+    edges.forEach((e) => {
       const p1 = positions[e.from];
       const p2 = positions[e.to];
       if (!p1 || !p2) return;
 
       const startX = p1.x + nodeWidth;
       const startY = p1.y + nodeHeight / 2;
-      const endX = p2.x;
+      const endX = p2.x - 2;
       const endY = p2.y + nodeHeight / 2;
 
-      // Smooth cubic bezier
-      const dx = Math.abs(endX - startX) * 0.55;
+      const dx = Math.max(24, Math.abs(endX - startX) * 0.5);
       const d = `M ${startX} ${startY} C ${startX + dx} ${startY}, ${endX - dx} ${endY}, ${endX} ${endY}`;
 
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      const path = document.createElementNS(svgNS, "path");
       path.setAttribute("d", d);
       path.setAttribute("class", "dag-edge");
-      path.setAttribute("marker-end", "url(#arrow-normal)");
+      path.setAttribute("marker-end", "url(#ecr-arrow-normal)");
       path.dataset.from = e.from;
       path.dataset.to = e.to;
-
       edgesGroup.appendChild(path);
       edgeElements.push({ path, from: e.from, to: e.to });
     });
     svg.appendChild(edgesGroup);
 
-    // Nodes Group
-    const nodesGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    // Nodes
+    const nodesGroup = document.createElementNS(svgNS, "g");
     nodesGroup.setAttribute("class", "dag-nodes");
 
-    nodes.forEach(n => {
+    nodes.forEach((n) => {
       const pos = positions[n.id];
       const v = engine.variables[n.id];
       const isInput = v.tipo === "entrada";
-      const valStr = v.current_value !== null && v.current_value !== undefined 
-        ? (Number(v.current_value).toLocaleString("es-AR", { maximumFractionDigits: 3 })) 
-        : "--";
-      const unitLabel = v.unidad ? (UnitRegistry.getUnitInfo(v.unidad).label || v.unidad) : "";
+      const valStr =
+        v.current_value !== null && v.current_value !== undefined
+          ? formatEngineeringNumber(v.current_value, 3)
+          : "—";
+      const unitInfo = UnitRegistry.getUnitInfo(v.unidad);
+      const unitLabel = unitInfo.label && unitInfo.label !== "—" ? unitInfo.label : "";
 
-      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      const g = document.createElementNS(svgNS, "g");
       g.setAttribute("class", `dag-node ${isInput ? "node-input" : "node-calc"}`);
+      if (this.selectedNodeId === n.id) {
+        g.classList.add("node-selected");
+      }
       g.setAttribute("transform", `translate(${pos.x}, ${pos.y})`);
+      g.setAttribute("tabindex", "0");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-label", `Variable ${v.simbolo}: ${valStr} ${unitLabel}`);
       g.dataset.id = n.id;
-      g.style.cursor = "pointer";
 
-      // Card Background
-      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      rect.setAttribute("width", nodeWidth);
-      rect.setAttribute("height", nodeHeight);
-      rect.setAttribute("rx", "8");
+      // Node frame (sharp schematic box)
+      const rect = document.createElementNS(svgNS, "rect");
+      rect.setAttribute("width", String(nodeWidth));
+      rect.setAttribute("height", String(nodeHeight));
+      rect.setAttribute("rx", "2");
       rect.setAttribute("class", "node-box");
-      rect.setAttribute("filter", "url(#shadow-card)");
       g.appendChild(rect);
 
-      // Status indicator pill
-      const pill = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      pill.setAttribute("x", "0");
-      pill.setAttribute("y", "0");
-      pill.setAttribute("width", "5");
-      pill.setAttribute("height", nodeHeight);
-      pill.setAttribute("rx", "2");
-      pill.setAttribute("class", `node-strip ${isInput ? "strip-cyan" : "strip-amber"}`);
-      g.appendChild(pill);
+      // Divider rule under header row
+      const rule = document.createElementNS(svgNS, "line");
+      rule.setAttribute("x1", "0");
+      rule.setAttribute("y1", "26");
+      rule.setAttribute("x2", String(nodeWidth));
+      rule.setAttribute("y2", "26");
+      rule.setAttribute("class", "node-divider");
+      g.appendChild(rule);
 
-      // Header: Symbol + Type Tag
-      const symText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      symText.setAttribute("x", "14");
-      symText.setAttribute("y", "20");
+      // Symbol (left) + Kind (right)
+      const symText = document.createElementNS(svgNS, "text");
+      symText.setAttribute("x", "10");
+      symText.setAttribute("y", "18");
       symText.setAttribute("class", "node-symbol");
       symText.textContent = v.simbolo;
       g.appendChild(symText);
 
-      const tagText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      tagText.setAttribute("x", nodeWidth - 10);
-      tagText.setAttribute("y", "20");
+      const tagText = document.createElementNS(svgNS, "text");
+      tagText.setAttribute("x", String(nodeWidth - 10));
+      tagText.setAttribute("y", "18");
       tagText.setAttribute("text-anchor", "end");
-      tagText.setAttribute("class", `node-tag ${isInput ? "tag-cyan" : "tag-amber"}`);
-      tagText.textContent = isInput ? "ENTRADA" : "CALCULADA";
+      tagText.setAttribute("class", "node-tag");
+      tagText.textContent = isInput ? "ENTRADA" : "CÁLCULO";
       g.appendChild(tagText);
 
-      // Body: Value & Unit
-      const valText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      valText.setAttribute("x", "14");
-      valText.setAttribute("y", "44");
+      // Value + unit
+      const valText = document.createElementNS(svgNS, "text");
+      valText.setAttribute("x", "10");
+      valText.setAttribute("y", "46");
       valText.setAttribute("class", "node-value");
       valText.textContent = `${valStr} ${unitLabel}`.trim();
       g.appendChild(valText);
 
-      // Tooltip / Description subtitle
-      const descText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      descText.setAttribute("x", "14");
-      descText.setAttribute("y", "57");
+      // Short description
+      const descText = document.createElementNS(svgNS, "text");
+      descText.setAttribute("x", "10");
+      descText.setAttribute("y", "63");
       descText.setAttribute("class", "node-desc");
-      const shortDesc = v.descripcion.length > 20 ? v.descripcion.substring(0, 19) + "…" : v.descripcion;
-      descText.textContent = shortDesc;
+      const rawDesc = v.descripcion || "";
+      descText.textContent = rawDesc.length > 26 ? rawDesc.substring(0, 25) + "…" : rawDesc;
       g.appendChild(descText);
 
-      // Mouse Events: Highlight dependencies on hover
+      const activate = () => {
+        this.selectedNodeId = n.id;
+        nodesGroup.querySelectorAll(".dag-node").forEach((el) => {
+          el.classList.toggle("node-selected", el.dataset.id === n.id);
+        });
+        if (this.onNodeClick) {
+          this.onNodeClick(n.id, v, engine);
+        }
+      };
+
       g.addEventListener("mouseenter", () => {
         this.highlightNodeDependencies(n.id, edgeElements, nodesGroup);
       });
-
       g.addEventListener("mouseleave", () => {
         this.resetHighlights(edgeElements, nodesGroup);
       });
-
-      g.addEventListener("click", () => {
-        if (this.onNodeClick) {
-          this.onNodeClick(n.id, v, engine);
+      g.addEventListener("click", activate);
+      g.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          activate();
         }
       });
 
@@ -269,50 +280,41 @@ class DagRenderer {
   }
 
   highlightNodeDependencies(nodeId, edgeElements, nodesGroup) {
-    const connectedEdges = [];
+    const connectedEdges = new Set();
     const connectedNodes = new Set([nodeId]);
 
-    // Find incoming and outgoing edges
-    edgeElements.forEach(e => {
+    edgeElements.forEach((e) => {
       if (e.from === nodeId) {
         connectedNodes.add(e.to);
-        connectedEdges.push(e);
+        connectedEdges.add(e);
       }
       if (e.to === nodeId) {
         connectedNodes.add(e.from);
-        connectedEdges.push(e);
+        connectedEdges.add(e);
       }
     });
 
-    // Dim all
-    nodesGroup.querySelectorAll(".dag-node").forEach(nodeEl => {
+    nodesGroup.querySelectorAll(".dag-node").forEach((nodeEl) => {
       const id = nodeEl.dataset.id;
-      if (connectedNodes.has(id)) {
-        nodeEl.classList.add("node-highlighted");
-        nodeEl.classList.remove("node-dimmed");
-      } else {
-        nodeEl.classList.add("node-dimmed");
-        nodeEl.classList.remove("node-highlighted");
-      }
+      nodeEl.classList.toggle("node-highlighted", connectedNodes.has(id));
+      nodeEl.classList.toggle("node-dimmed", !connectedNodes.has(id));
     });
 
-    edgeElements.forEach(e => {
-      if (connectedEdges.includes(e)) {
-        e.path.classList.add("edge-highlighted");
-        e.path.setAttribute("marker-end", "url(#arrow-active)");
-      } else {
-        e.path.classList.add("edge-dimmed");
-      }
+    edgeElements.forEach((e) => {
+      const active = connectedEdges.has(e);
+      e.path.classList.toggle("edge-highlighted", active);
+      e.path.classList.toggle("edge-dimmed", !active);
+      e.path.setAttribute("marker-end", active ? "url(#ecr-arrow-active)" : "url(#ecr-arrow-normal)");
     });
   }
 
   resetHighlights(edgeElements, nodesGroup) {
-    nodesGroup.querySelectorAll(".dag-node").forEach(nodeEl => {
+    nodesGroup.querySelectorAll(".dag-node").forEach((nodeEl) => {
       nodeEl.classList.remove("node-highlighted", "node-dimmed");
     });
-    edgeElements.forEach(e => {
+    edgeElements.forEach((e) => {
       e.path.classList.remove("edge-highlighted", "edge-dimmed");
-      e.path.setAttribute("marker-end", "url(#arrow-normal)");
+      e.path.setAttribute("marker-end", "url(#ecr-arrow-normal)");
     });
   }
 }

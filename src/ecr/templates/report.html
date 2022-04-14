@@ -1,75 +1,226 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es-AR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Calculation Report: {{ project.name }}</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; max-width: 900px; margin: 0 auto; padding: 20px; color: #333; }
-        h1, h2, h3 { color: #2c3e50; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-        th { background-color: #f4f6f8; }
-        .equation { background-color: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 20px; border-left: 4px solid #007bff; }
-        .equation-title { font-weight: bold; margin-bottom: 10px; }
-        .equation-expr { font-family: monospace; font-size: 1.1em; }
-        .result { margin-top: 10px; font-weight: bold; color: #28a745; }
-        .check { padding: 15px; border-radius: 5px; margin-bottom: 20px; }
-        .check.pass { background-color: #d4edda; border-left: 4px solid #28a745; }
-        .check.fail { background-color: #f8d7da; border-left: 4px solid #dc3545; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Memoria de cálculo: {{ project.name }}</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-alt: #f4f4f4;
+      --bg-subtle: #fafafa;
+      --fg: #000000;
+      --fg-muted: #555555;
+      --border: #bdbdbd;
+      --border-strong: #111111;
+      --pass-fg: #0f5132;
+      --fail-fg: #9b1c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --bg-alt: #121212;
+        --bg-subtle: #0a0a0a;
+        --fg: #ffffff;
+        --fg-muted: #a6a6a6;
+        --border: #484848;
+        --border-strong: #e8e8e8;
+        --pass-fg: #6fd39c;
+        --fail-fg: #f28b82;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      max-width: 900px;
+      padding: 24px 20px 36px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Georgia, "Liberation Serif", "Times New Roman", serif;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+    header {
+      border-bottom: 2px solid var(--border-strong);
+      padding-bottom: 10px;
+      margin-bottom: 24px;
+    }
+    .doc-kind {
+      font-family: "Courier New", "Liberation Mono", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fg-muted);
+    }
+    h1 {
+      margin: 4px 0 0;
+      font-size: 24px;
+    }
+    h2 {
+      margin: 26px 0 10px;
+      font-size: 18px;
+      border-bottom: 1px solid var(--border-strong);
+      padding-bottom: 4px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+      font-family: "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg-alt);
+      border-bottom: 2px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    tr:nth-child(even) td {
+      background: var(--bg-subtle);
+    }
+    .num {
+      text-align: right;
+      font-family: "Courier New", "Liberation Mono", monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    code {
+      font-family: "Courier New", "Liberation Mono", monospace;
+    }
+    .equation {
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+      break-inside: avoid;
+    }
+    .equation-title {
+      padding: 6px 10px;
+      background: var(--bg-alt);
+      border-bottom: 1px solid var(--border);
+      font-family: "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .equation-body {
+      padding: 10px 12px;
+    }
+    .equation-expr {
+      font-family: "Courier New", "Liberation Mono", monospace;
+      font-size: 14px;
+    }
+    .result {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      font-family: "Courier New", "Liberation Mono", monospace;
+      font-weight: 700;
+    }
+    .status-pass { color: var(--pass-fg); font-weight: 700; }
+    .status-fail { color: var(--fail-fg); font-weight: 700; }
+    footer {
+      margin-top: 32px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-family: "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif;
+      font-size: 12.5px;
+      color: var(--fg-muted);
+    }
+    @media print {
+      :root {
+        --bg: #ffffff;
+        --bg-alt: #f2f2f2;
+        --bg-subtle: #fafafa;
+        --fg: #000000;
+        --fg-muted: #444444;
+        --border: #999999;
+        --border-strong: #000000;
+        --pass-fg: #000000;
+        --fail-fg: #000000;
+      }
+      body { max-width: none; padding: 0; font-size: 10.5pt; }
+    }
+  </style>
 </head>
 <body>
-
+  <header>
+    <div class="doc-kind">MEMORIA DE CÁLCULO — ENGINEERING-CALCULATION-REPORT</div>
     <h1>{{ project.name }}</h1>
+  </header>
 
-    <h2>Variables</h2>
-    <table>
-        <tr>
-            <th>Symbol</th>
-            <th>Description</th>
-            <th>Value</th>
-            <th>Unit</th>
-        </tr>
-        {% for var in variables %}
-        <tr>
-            <td><code>{{ var.simbolo }}</code></td>
-            <td>{{ var.descripcion }}</td>
-            <td>
-                {% if var._calculated_value is not none %}
-                    {{ "{:.4g}".format(var._calculated_value.magnitude) }}
-                {% elif var.valor is not none %}
-                    {{ var.valor }}
-                {% else %}
-                    -
-                {% endif %}
-            </td>
-            <td>{{ var.unidad or '' }}</td>
-        </tr>
-        {% endfor %}
-    </table>
+  <h2>1. Variables</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Símbolo</th>
+        <th>Descripción</th>
+        <th class="num">Valor</th>
+        <th>Unidad</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for var in variables %}
+      <tr>
+        <td><code>{{ var.simbolo }}</code></td>
+        <td>{{ var.descripcion }}</td>
+        <td class="num">
+          {% if var._calculated_value is not none %}
+            {{ "{:.4g}".format(var._calculated_value.magnitude) }}
+          {% elif var.valor is not none %}
+            {{ var.valor }}
+          {% else %}
+            —
+          {% endif %}
+        </td>
+        <td><code>{{ var.unidad or '—' }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
 
-    <h2>Calculations</h2>
-    {% for eq_data in equations %}
-    <div class="equation">
-        <div class="equation-title">{{ eq_data.def.nombre or eq_data.def.id }}</div>
-        <div class="equation-expr">{{ eq_data.def.expresion }}</div>
-        
-        {% if eq_data.target and eq_data.target._calculated_value is not none %}
-        <div class="result">
-            &rarr; {{ eq_data.target.simbolo }} = {{ "{:.4g}".format(eq_data.target._calculated_value.magnitude) }} {{ eq_data.target._calculated_value.units }}
-        </div>
-        {% endif %}
+  <h2>2. Desarrollo de ecuaciones</h2>
+  {% for eq_data in equations %}
+  <div class="equation">
+    <div class="equation-title">{{ eq_data.def.nombre or eq_data.def.id }}</div>
+    <div class="equation-body">
+      <div class="equation-expr">{{ eq_data.def.expresion }}</div>
+      {% if eq_data.target and eq_data.target._calculated_value is not none %}
+      <div class="result">
+        {{ eq_data.target.simbolo }} = {{ "{:.4g}".format(eq_data.target._calculated_value.magnitude) }} {{ eq_data.target._calculated_value.units }}
+      </div>
+      {% endif %}
     </div>
-    {% endfor %}
+  </div>
+  {% endfor %}
 
-    <h2>Checks</h2>
-    {% for check in checks %}
-    <div class="check {{ 'pass' if check._passed else 'fail' }}">
-        <strong>{{ check.id }}</strong>: {{ check.descripcion }}<br>
-        <code>{{ check.expresion }}</code>
-    </div>
-    {% endfor %}
+  <h2>3. Verificaciones</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Identificador</th>
+        <th>Descripción</th>
+        <th>Expresión</th>
+        <th>Dictamen</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for check in checks %}
+      <tr>
+        <td><code>{{ check.id }}</code></td>
+        <td>{{ check.descripcion }}</td>
+        <td><code>{{ check.expresion }}</code></td>
+        <td class="{{ 'status-pass' if check._passed else 'status-fail' }}">
+          {{ 'CONFORME' if check._passed else 'NO CONFORME' }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
 
+  <footer>
+    Generado por <code>engineering-calculation-report</code> (obra original dedicada al dominio público bajo CC0 1.0 Universal).
+  </footer>
 </body>
 </html>
