@@ -1,3 +1,7 @@
+"""Motor de evaluación simbólica, ordenamiento topológico (DAG) y verificación dimensional.
+/ Symbolic evaluation, topological ordering (DAG), and dimensional checking engine.
+"""
+
 import re
 from typing import Dict, Any, List, Tuple
 import sympy
@@ -41,9 +45,9 @@ class Engine:
         self.assumptions[assumption.id] = assumption
 
     def parse_equation(self, expr_str: str) -> Tuple[str, sympy.Expr]:
-        """Parses 'LHS = RHS' into (LHS_symbol_name, RHS_sympy_expr)"""
+        """Interpreta 'LHS = RHS' en (simbolo_LHS, expr_sympy_RHS). / Parses 'LHS = RHS' into (LHS_symbol_name, RHS_sympy_expr)."""
         if "=" not in expr_str:
-            raise EngineError(f"Equation must contain '=': {expr_str}")
+            raise EngineError(f"La ecuación debe contener '=': {expr_str} / Equation must contain '=': {expr_str}")
         lhs_str, rhs_str = expr_str.split("=", 1)
         lhs_str = lhs_str.strip()
         rhs_str = rhs_str.strip()
@@ -66,7 +70,7 @@ class Engine:
             lhs_sym, rhs_expr = self.parse_equation(eq.expresion)
             
             if lhs_sym not in [v.simbolo for v in self.variables.values()]:
-                raise EngineError(f"Equation '{eq.id}' defines undefined variable '{lhs_sym}'. Please declare it.")
+                raise EngineError(f"La ecuación '{eq.id}' define la variable no declarada '{lhs_sym}'. Declarala antes de usarla. / Equation '{eq.id}' defines undefined variable '{lhs_sym}'. Please declare it.")
                 
             G.add_node(eq.id, type="equation")
             
@@ -89,7 +93,7 @@ class Engine:
             # Find cycle
             cycle = nx.find_cycle(G)
             cycle_path = " -> ".join([u for u, v in cycle] + [cycle[0][0]])
-            raise CircularDependencyError(f"Dependencia circular detectada:\n{cycle_path}\nEl cálculo no puede evaluarse.")
+            raise CircularDependencyError(f"Dependencia circular detectada / Circular dependency detected:\n{cycle_path}\nEl cálculo no puede evaluarse. / Calculation cannot be evaluated.")
 
     def evaluate(self):
         # 1. topological sort
@@ -123,7 +127,7 @@ class Engine:
                 elif var.valor is not None:
                     val = Q_(var.valor, var.unidad)
                 else:
-                    raise EngineError(f"Variable '{var.simbolo}' requires a value before evaluating '{eq.id}'")
+                    raise EngineError(f"La variable '{var.simbolo}' requiere un valor antes de evaluar '{eq.id}'. / Variable '{var.simbolo}' requires a value before evaluating '{eq.id}'.")
                 
                 subs[sym] = val
                 
@@ -142,7 +146,7 @@ class Engine:
         try:
             result = f(*list(subs.values()))
         except pint.DimensionalityError as e:
-            raise DimensionalError(f"Error dimensional en '{eq.id}': {e}")
+            raise DimensionalError(f"Error dimensional en '{eq.id}' / Dimensional error in '{eq.id}': {e}")
             
         # Assign back to target variable
         target_var._calculated_value = result
@@ -154,10 +158,10 @@ class Engine:
             try:
                 target_var._calculated_value = target_var._calculated_value.to(target_var.unidad)
             except pint.DimensionalityError as e:
-                raise DimensionalError(f"No se puede asignar el resultado de '{eq.id}' a '{target_var.simbolo}'.\n"
-                                       f"La expresión produce: {target_var._calculated_value.units}\n"
-                                       f"pero la variable fue declarada como: {target_var.unidad}\n"
-                                       f"Detalle: {e}")
+                raise DimensionalError(f"No se puede asignar el resultado de '{eq.id}' a '{target_var.simbolo}' / Cannot assign result of '{eq.id}' to '{target_var.simbolo}'.\n"
+                                       f"La expresión produce / Expression yields: {target_var._calculated_value.units}\n"
+                                       f"Variable declarada como / Variable declared as: {target_var.unidad}\n"
+                                       f"Detalle / Detail: {e}")
 
     def _evaluate_checks(self):
         import operator
@@ -180,7 +184,7 @@ class Engine:
                     break
                     
             if not found_op_str:
-                raise EngineError(f"Operador no encontrado en el check '{chk.id}': {expr}")
+                raise EngineError(f"Operador no encontrado en la verificación '{chk.id}' / Operator not found in check '{chk.id}': {expr}")
                 
             lhs_str, rhs_str = expr.split(found_op_str, 1)
             
@@ -197,7 +201,7 @@ class Engine:
                 try:
                     return ureg(side_str)
                 except pint.UndefinedUnitError:
-                    raise EngineError(f"No se pudo interpretar '{side_str}' en el check '{chk.id}'")
+                    raise EngineError(f"No se pudo interpretar '{side_str}' en la verificación '{chk.id}' / Could not parse '{side_str}' in check '{chk.id}'")
             
             lhs_val = eval_side(lhs_str)
             rhs_val = eval_side(rhs_str)

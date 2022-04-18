@@ -4,11 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "engineering-calculation-report"
-version = "2.0.0"
-description = "A framework for executable, verifiable, and reproducible engineering calculations with interactive web visualization and formal report generation."
-authors = [
-    {name = "Lorenzo Pérez"}
-]
+version = "1.3.0"
+description = "Paquete y CLI en Python para evaluar cálculos de ingeniería con verificación de unidades y generar informes HTML. / Python package and CLI to evaluate engineering calculations with unit checking and generate HTML reports."
 readme = "README.md"
 license = { file = "LICENSE" }
 classifiers = [

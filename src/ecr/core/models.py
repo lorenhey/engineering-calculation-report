@@ -1,3 +1,7 @@
+"""Modelos Pydantic para variables, ecuaciones, verificaciones, supuestos y referencias.
+/ Pydantic models for variables, equations, design checks, assumptions, and references.
+"""
+
 from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
 

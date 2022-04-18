@@ -23,15 +23,19 @@ class DagRenderer {
     this.onNodeClick = null;
   }
 
-  render(engine) {
+  render(engine, lang) {
     if (!this.container) return;
     this.engine = engine;
+    const activeLang =
+      lang || (engine && engine.lang) || (typeof window !== "undefined" && window.ECR_LANG) || "es";
+    const isEn = activeLang === "en";
     this.container.innerHTML = "";
 
     const { nodes, edges } = engine.graph;
     if (!nodes || nodes.length === 0) {
-      this.container.innerHTML =
-        '<p class="dag-empty">No hay variables ni dependencias para representar en este proyecto.</p>';
+      this.container.innerHTML = isEn
+        ? '<p class="dag-empty">No variables or dependencies to display in this project.</p>'
+        : '<p class="dag-empty">No hay variables ni dependencias para representar en este proyecto.</p>';
       return;
     }
 
@@ -105,7 +109,9 @@ class DagRenderer {
     svg.setAttribute("role", "img");
     svg.setAttribute(
       "aria-label",
-      "Grafo acíclico dirigido de dependencias entre variables y ecuaciones"
+      isEn
+        ? "Directed acyclic graph of dependencies between variables and equations"
+        : "Grafo acíclico dirigido de dependencias entre variables y ecuaciones"
     );
 
     // Arrowhead markers (styled via CSS class so they adapt to Light/Dark themes)
@@ -130,7 +136,7 @@ class DagRenderer {
       text.setAttribute("y", "24");
       text.setAttribute("text-anchor", "middle");
       text.setAttribute("class", "dag-level-label");
-      text.textContent = colIdx === 0 ? "Nivel 0 — Entradas" : `Nivel ${colIdx}`;
+      text.textContent = colIdx === 0 ? (isEn ? "Level 0 — Inputs" : "Nivel 0 — Entradas") : (isEn ? `Level ${colIdx}` : `Nivel ${colIdx}`);
       guidesGroup.appendChild(text);
 
       const line = document.createElementNS(svgNS, "line");
@@ -182,7 +188,7 @@ class DagRenderer {
       const isInput = v.tipo === "entrada";
       const valStr =
         v.current_value !== null && v.current_value !== undefined
-          ? formatEngineeringNumber(v.current_value, 3)
+          ? formatEngineeringNumber(v.current_value, 3, activeLang)
           : "—";
       const unitInfo = UnitRegistry.getUnitInfo(v.unidad);
       const unitLabel = unitInfo.label && unitInfo.label !== "—" ? unitInfo.label : "";
@@ -228,7 +234,7 @@ class DagRenderer {
       tagText.setAttribute("y", "18");
       tagText.setAttribute("text-anchor", "end");
       tagText.setAttribute("class", "node-tag");
-      tagText.textContent = isInput ? "ENTRADA" : "CÁLCULO";
+      tagText.textContent = isEn ? (isInput ? "INPUT" : "CALC") : (isInput ? "ENTRADA" : "CÁLCULO");
       g.appendChild(tagText);
 
       // Value + unit

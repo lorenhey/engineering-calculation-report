@@ -1,3 +1,7 @@
+"""Contenedor de proyecto de cálculo y cargador declarativo desde YAML.
+/ Calculation project container and declarative YAML loader.
+"""
+
 from typing import Dict, Any, Union
 import yaml
 from pathlib import Path
@@ -38,7 +42,7 @@ class Project:
         with open(filepath, 'r', encoding='utf-8') as f:
             data = yaml.safe_load(f)
             
-        proj = cls(name=data.get('proyecto', 'Untitled'))
+        proj = cls(name=data.get('proyecto', 'Sin título / Untitled'))
         
         for v_id, v_data in data.get('variables', {}).items():
             v_data['id'] = v_id

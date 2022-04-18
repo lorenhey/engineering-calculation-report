@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="es-AR" data-theme-mode="system" data-theme="light">
+<html lang="es" data-lang="es" data-theme-mode="system" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>engineering-calculation-report — Memorias de cálculo ejecutables</title>
-  <meta name="description" content="Herramienta de ingeniería para definir, calcular, verificar con análisis dimensional SI y documentar memorias de cálculo reproducibles.">
+  <meta name="description" content="Herramienta de ingeniería para definir, calcular, verificar con análisis dimensional SI y documentar memorias de cálculo reproducibles. / Engineering tool to define, calculate, verify with SI dimensional analysis, and document reproducible calculation reports.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='15' font-weight='bold' fill='%23fff'%3EECR%3C/text%3E%3C/svg%3E">
   <script>
     (function () {
@@ -24,52 +24,60 @@
 </head>
 <body>
 
-  <!-- Cabecera técnica sobria -->
+  <!-- Cabecera técnica sobria / Technical masthead -->
   <header class="site-header">
     <div class="header-top">
       <div class="site-identity">
         <h1 class="site-title">engineering-calculation-report</h1>
-        <p class="site-tagline">Memorias de cálculo ejecutables, consistencia dimensional SI y grafo de dependencias</p>
+        <p class="site-tagline" data-i18n="header.tagline">Memorias de cálculo ejecutables, consistencia dimensional SI y grafo de dependencias</p>
       </div>
 
-      <div class="theme-switcher" role="group" aria-label="Tema visual">
-        <span class="theme-label">Tema:</span>
-        <button type="button" class="theme-btn active" data-theme-choice="system" aria-pressed="true">Sistema</button>
-        <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="false">Oscuro</button>
-        <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false">Claro</button>
+      <div class="header-controls">
+        <div class="lang-switcher" role="group" aria-label="Idioma / Language">
+          <span class="theme-label" data-i18n="header.langLabel">Idioma:</span>
+          <button type="button" class="lang-btn active" data-lang-choice="es" aria-pressed="true">ES</button>
+          <button type="button" class="lang-btn" data-lang-choice="en" aria-pressed="false">EN</button>
+        </div>
+
+        <div class="theme-switcher" role="group" aria-label="Tema visual" data-i18n-aria-label="header.themeAria">
+          <span class="theme-label" data-i18n="header.themeLabel">Tema:</span>
+          <button type="button" class="theme-btn active" data-theme-choice="system" aria-pressed="true" data-i18n="theme.system">Sistema</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="false" data-i18n="theme.dark">Oscuro</button>
+          <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false" data-i18n="theme.light">Claro</button>
+        </div>
       </div>
     </div>
 
     <div class="toolbar-row">
       <div class="project-picker">
-        <label for="preset-select">Proyecto:</label>
+        <label for="preset-select" data-i18n="toolbar.project">Proyecto:</label>
         <select id="preset-select" class="native-select"></select>
-        <span id="checks-summary-badge" class="toolbar-status" aria-live="polite">Calculando...</span>
+        <span id="checks-summary-badge" class="toolbar-status" aria-live="polite" data-i18n="toolbar.calculating">Calculando...</span>
       </div>
 
       <div class="toolbar-actions">
-        <button type="button" id="btn-print-report" class="btn-tool btn-primary">Imprimir / PDF</button>
-        <button type="button" id="btn-export-yaml" class="btn-tool">Exportar YAML</button>
-        <button type="button" id="btn-export-latex" class="btn-tool">Exportar LaTeX</button>
-        <button type="button" id="btn-reset-preset" class="btn-tool">Restablecer</button>
+        <button type="button" id="btn-print-report" class="btn-tool btn-primary" data-i18n="toolbar.print">Imprimir / PDF</button>
+        <button type="button" id="btn-export-yaml" class="btn-tool" data-i18n="toolbar.exportYaml">Exportar YAML</button>
+        <button type="button" id="btn-export-latex" class="btn-tool" data-i18n="toolbar.exportLatex">Exportar LaTeX</button>
+        <button type="button" id="btn-reset-preset" class="btn-tool" data-i18n="toolbar.reset">Restablecer</button>
       </div>
     </div>
 
-    <nav class="section-nav" role="tablist" aria-label="Vistas del cálculo">
-      <button type="button" role="tab" aria-selected="true" aria-controls="tab-memoria" class="nav-tab-btn active" data-tab="tab-memoria">Memoria de cálculo</button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="tab-dag" class="nav-tab-btn" data-tab="tab-dag">Grafo de dependencias (DAG)</button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="tab-variables" class="nav-tab-btn" data-tab="tab-variables">Variables y unidades SI</button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="tab-yaml" class="nav-tab-btn" data-tab="tab-yaml">Definición YAML</button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="tab-teoria" class="nav-tab-btn" data-tab="tab-teoria">Referencia técnica y CLI</button>
+    <nav class="section-nav" role="tablist" aria-label="Vistas del cálculo" data-i18n-aria-label="tabs.aria">
+      <button type="button" role="tab" aria-selected="true" aria-controls="tab-memoria" class="nav-tab-btn active" data-tab="tab-memoria" data-i18n="tabs.memo">Memoria de cálculo</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-dag" class="nav-tab-btn" data-tab="tab-dag" data-i18n="tabs.dag">Grafo de dependencias (DAG)</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-variables" class="nav-tab-btn" data-tab="tab-variables" data-i18n="tabs.variables">Variables y unidades SI</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-yaml" class="nav-tab-btn" data-tab="tab-yaml" data-i18n="tabs.yaml">Definición YAML</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-teoria" class="nav-tab-btn" data-tab="tab-teoria" data-i18n="tabs.reference">Referencia técnica y CLI</button>
     </nav>
   </header>
 
   <!-- Área principal: columna de entradas + vistas del modelo -->
   <div class="page-body">
-    <aside class="params-sidebar" aria-label="Parámetros de entrada">
+    <aside class="params-sidebar" aria-label="Parámetros de entrada" data-i18n-aria-label="sidebar.aria">
       <fieldset class="params-fieldset">
-        <legend>Parámetros de entrada</legend>
-        <p class="params-help">Editá cualquier dato nominal para recalcular el grafo, las sustituciones y las verificaciones.</p>
+        <legend data-i18n="sidebar.title">Parámetros de entrada</legend>
+        <p class="params-help" data-i18n="sidebar.help">Editá cualquier dato nominal para recalcular el grafo, las sustituciones y las verificaciones.</p>
         <div id="quick-inputs-container" class="params-list"></div>
       </fieldset>
     </aside>
@@ -84,8 +92,8 @@
       <!-- VISTA 2: GRAFO DE DEPENDENCIAS (DAG) -->
       <section id="tab-dag" class="tab-pane" role="tabpanel" hidden>
         <div class="panel-header">
-          <h2>Grafo acíclico dirigido (DAG)</h2>
-          <p class="panel-note">Pasá el cursor sobre un nodo para destacar sus dependencias directas o hacé clic para inspeccionar su trazabilidad.</p>
+          <h2 data-i18n="dag.title">Grafo acíclico dirigido (DAG)</h2>
+          <p class="panel-note" data-i18n="dag.note">Pasá el cursor sobre un nodo para destacar sus dependencias directas o hacé clic para inspeccionar su trazabilidad.</p>
         </div>
         <div id="dag-summary-bar" class="dag-summary-bar"></div>
         <div id="dag-canvas-container" class="dag-canvas-container"></div>
@@ -95,21 +103,21 @@
       <!-- VISTA 3: VARIABLES Y UNIDADES SI -->
       <section id="tab-variables" class="tab-pane" role="tabpanel" hidden>
         <div class="panel-header">
-          <h2>Registro completo de variables y dimensiones SI</h2>
-          <p class="panel-note">Cada magnitud conserva su unidad declarada junto a su conversión a base SI y su vector dimensional [L, M, T, &Theta;].</p>
+          <h2 data-i18n="vars.title">Registro completo de variables y dimensiones SI</h2>
+          <p class="panel-note" data-i18n="vars.note">Cada magnitud conserva su unidad declarada junto a su conversión a base SI y su vector dimensional [L, M, T, &Theta;].</p>
         </div>
         <div class="table-scroll">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Tipo</th>
-                <th>Símbolo</th>
-                <th>Descripción</th>
-                <th class="num-col">Valor</th>
-                <th>Unidad</th>
-                <th class="num-col">Equivalente SI</th>
-                <th>Dimensión [L, M, T, &Theta;]</th>
-                <th>Origen / Trazabilidad</th>
+                <th data-i18n="vars.col.type">Tipo</th>
+                <th data-i18n="vars.col.symbol">Símbolo</th>
+                <th data-i18n="vars.col.desc">Descripción</th>
+                <th class="num-col" data-i18n="vars.col.value">Valor</th>
+                <th data-i18n="vars.col.unit">Unidad</th>
+                <th class="num-col" data-i18n="vars.col.si">Equivalente SI</th>
+                <th data-i18n="vars.col.dim">Dimensión [L, M, T, &Theta;]</th>
+                <th data-i18n="vars.col.origin">Origen / Trazabilidad</th>
               </tr>
             </thead>
             <tbody id="variables-table-body"></tbody>
@@ -120,21 +128,21 @@
       <!-- VISTA 4: DEFINICIÓN YAML -->
       <section id="tab-yaml" class="tab-pane" role="tabpanel" hidden>
         <div class="panel-header">
-          <h2>Definición declarativa del cálculo (YAML)</h2>
-          <p class="panel-note">Modificá metadatos, variables, ecuaciones o criterios de verificación y recalculá directamente en el navegador.</p>
+          <h2 data-i18n="yaml.title">Definición declarativa del cálculo (YAML)</h2>
+          <p class="panel-note" data-i18n="yaml.note">Modificá metadatos, variables, ecuaciones o criterios de verificación y recalculá directamente en el navegador.</p>
         </div>
         <div class="yaml-controls">
-          <button type="button" id="btn-calculate-yaml" class="btn-tool btn-primary">Recalcular desde YAML</button>
-          <button type="button" id="btn-restore-yaml" class="btn-tool">Sincronizar con estado actual</button>
+          <button type="button" id="btn-calculate-yaml" class="btn-tool btn-primary" data-i18n="yaml.recalc">Recalcular desde YAML</button>
+          <button type="button" id="btn-restore-yaml" class="btn-tool" data-i18n="yaml.sync">Sincronizar con estado actual</button>
         </div>
         <div id="yaml-status" class="yaml-status" role="status" hidden></div>
-        <label for="yaml-editor-textarea" class="sr-only">Editor YAML del proyecto</label>
+        <label for="yaml-editor-textarea" class="sr-only" data-i18n="yaml.editorLabel">Editor YAML del proyecto</label>
         <textarea id="yaml-editor-textarea" class="yaml-textarea" spellcheck="false"></textarea>
       </section>
 
       <!-- VISTA 5: REFERENCIA TÉCNICA Y CLI -->
       <section id="tab-teoria" class="tab-pane" role="tabpanel" hidden>
-        <article class="reference-doc">
+        <article class="reference-doc lang-block" data-lang-block="es">
           <h2>Referencia técnica y uso de la CLI</h2>
           <p>
             <code>engineering-calculation-report</code> unifica el cálculo numérico con su documentación técnica: las variables, ecuaciones, unidades SI y verificaciones residen en un mismo modelo declarativo, evitando transcripciones manuales entre planillas e informes.
@@ -218,6 +226,91 @@ ecr demo
 
 python -m pytest</code></pre>
         </article>
+
+        <article class="reference-doc lang-block" data-lang-block="en" hidden>
+          <h2>Technical Reference and CLI Usage</h2>
+          <p>
+            <code>engineering-calculation-report</code> unifies numerical evaluation with technical documentation: variables, equations, SI units, and design checks live in a single declarative model, eliminating manual transcription between spreadsheets and calculation reports.
+          </p>
+
+          <h3>1. Topological Sorting and Cycle Detection</h3>
+          <p>
+            The calculation model is represented as a directed graph <var>G</var> = (<var>V</var>, <var>E</var>), where each vertex is a variable and each directed edge indicates that an output variable depends functionally on an input. Before evaluating expressions, the engine runs <strong>Kahn's algorithm</strong>:
+          </p>
+          <ol>
+            <li>Computes the in-degree of every variable in the project.</li>
+            <li>Enqueues all pure input variables (zero in-degree).</li>
+            <li>Dequeues nodes in sequence, decrements outgoing dependencies, and orders equations deterministically.</li>
+            <li>If unsorted nodes remain after the queue empties, evaluation stops and reports the variables involved in a circular dependency.</li>
+          </ol>
+
+          <h3>2. Built-in Calculation Models</h3>
+
+          <h4>2.1. Solid Circular Shaft under Pure Torsion (DIN 743 / Tresca)</h4>
+          <p>
+            Given nominal power <var>P</var> and rotational speed <var>n</var>, the torque and maximum outer-fiber shear stress on a shaft of diameter <var>d</var> are evaluated as:
+          </p>
+          <p class="ref-formula">
+            <var>&omega;</var> = 2&pi; &middot; <var>n</var>
+            &emsp;&emsp;
+            <var>T</var> = <span class="m-frac"><span class="m-num"><var>P</var></span><span class="m-den"><var>&omega;</var></span></span>
+            &emsp;&emsp;
+            <var>J</var> = <span class="m-frac"><span class="m-num">&pi; &middot; <var>d</var><sup>4</sup></span><span class="m-den">32</span></span>
+            &emsp;&emsp;
+            <var>&tau;</var><sub>max</sub> = <span class="m-frac"><span class="m-num"><var>T</var> &middot; (<var>d</var> / 2)</span><span class="m-den"><var>J</var></span></span> &le; <var>&tau;</var><sub>adm</sub>
+          </p>
+
+          <h4>2.2. Saturated Steam Pipe Flow Velocity (ASME B31.1)</h4>
+          <p>
+            For a mass flow rate <var>m&#775;</var> and specific volume <var>v</var><sub>esp</sub> in a pipe of inside diameter <var>d</var><sub>int</sub> = <var>D</var><sub>ext</sub> &minus; 2<var>e</var>, mean velocity is bounded to control erosion and condensate carryover:
+          </p>
+          <p class="ref-formula">
+            <var>Q</var><sub>vol</sub> = <var>m&#775;</var> &middot; <var>v</var><sub>esp</sub>
+            &emsp;&emsp;
+            <var>A</var> = <span class="m-frac"><span class="m-num">&pi; &middot; <var>d</var><sub>int</sub><sup>2</sup></span><span class="m-den">4</span></span>
+            &emsp;&emsp;
+            <var>v</var> = <span class="m-frac"><span class="m-num"><var>Q</var><sub>vol</sub></span><span class="m-den"><var>A</var></span></span> &le; <var>v</var><sub>adm</sub>
+          </p>
+
+          <h4>2.3. Cylindrical Shell Minimum Thickness (ASME VIII Div. 1 UG-27)</h4>
+          <p>
+            For thin-walled cylindrical shells under internal gauge pressure <var>P</var> with inside radius <var>R</var>, allowable stress <var>S</var>, weld joint efficiency <var>E</var>, and corrosion allowance <var>CA</var>:
+          </p>
+          <p class="ref-formula">
+            <var>t</var><sub>min</sub> = <span class="m-frac"><span class="m-num"><var>P</var> &middot; <var>R</var></span><span class="m-den"><var>S</var> &middot; <var>E</var> &minus; 0.6 &middot; <var>P</var></span></span> + <var>CA</var>
+            &emsp;&emsp;
+            <var>t</var><sub>com</sub> &ge; <var>t</var><sub>min</sub>
+          </p>
+
+          <h4>2.4. Head Loss and Hydraulic Power (Darcy-Weisbach / Swamee-Jain)</h4>
+          <p>
+            In turbulent flow (<var>Re</var> &gt; 4000), the friction factor <var>f</var> is approximated explicitly via Swamee-Jain and distributed head loss via Darcy-Weisbach:
+          </p>
+          <p class="ref-formula">
+            <var>Re</var> = <span class="m-frac"><span class="m-num"><var>v</var> &middot; <var>D</var></span><span class="m-den"><var>&nu;</var></span></span>
+            &emsp;&emsp;
+            <var>f</var> = <span class="m-frac"><span class="m-num">0.25</span><span class="m-den">[log<sub>10</sub>((<var>&varepsilon;</var>/<var>D</var>)/3.7 + 5.74/<var>Re</var><sup>0.9</sup>)]<sup>2</sup></span></span>
+            &emsp;&emsp;
+            <var>h</var><sub>f</sub> = <var>f</var> &middot; <span class="m-frac"><span class="m-num"><var>L</var></span><span class="m-den"><var>D</var></span></span> &middot; <span class="m-frac"><span class="m-num"><var>v</var><sup>2</sup></span><span class="m-den">2<var>g</var></span></span>
+            &emsp;&emsp;
+            <var>P</var><sub>h</sub> = <var>&rho;</var> &middot; <var>g</var> &middot; <var>Q</var> &middot; <var>H</var><sub>man</sub>
+          </p>
+
+          <h3>3. Python Package and Command-Line Interface (<code>ecr</code>)</h3>
+          <p>
+            The repository includes a Python engine with dimensional analysis via <code>pint</code>, symbolic algebra via <code>sympy</code>, schema validation via <code>pydantic</code>, and dependency graphs via <code>networkx</code>. Local usage:
+          </p>
+          <pre class="code-block"><code>git clone https://github.com/lorenhey/engineering-calculation-report.git
+cd engineering-calculation-report
+pip install -e .
+
+ecr new my_calculation
+ecr calculate examples/mechanical_torsion.yaml
+ecr report examples/mechanical_torsion.yaml --out report.html --lang en
+ecr demo --lang en
+
+python -m pytest</code></pre>
+        </article>
       </section>
 
     </main>
@@ -225,18 +318,34 @@ python -m pytest</code></pre>
 
   <!-- Pie de página y dedicación CC0 1.0 Universal -->
   <footer class="site-footer">
-    <p>
-      <strong>Dominio público — CC0 1.0 Universal:</strong>
-      La obra original de este repositorio (código fuente, aplicación web, ejemplos y documentación) está dedicada al dominio público bajo
-      <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0 Universal</a>
-      (<a href="LICENSE">ver texto legal completo</a>).
-      <a href="https://github.com/lorenhey/engineering-calculation-report" target="_blank" rel="noopener noreferrer">Repositorio en GitHub</a>.
-    </p>
-    <p class="footer-deps">
-      Esta aplicación web no carga librerías ni fuentes externas. Las dependencias externas del paquete Python
-      (<code>pint</code>, <code>sympy</code>, <code>pydantic</code>, <code>typer</code>, <code>rich</code>, <code>jinja2</code>, <code>pyyaml</code>, <code>networkx</code>)
-      conservan sus licencias originales.
-    </p>
+    <div class="lang-block" data-lang-block="es">
+      <p>
+        <strong>Dominio público — CC0 1.0 Universal:</strong>
+        La obra original de este repositorio (código fuente, aplicación web, ejemplos y documentación) está dedicada al dominio público bajo
+        <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0 Universal</a>
+        (<a href="LICENSE">ver texto legal completo</a>).
+        <a href="https://github.com/lorenhey/engineering-calculation-report" target="_blank" rel="noopener noreferrer">Repositorio en GitHub</a>.
+      </p>
+      <p class="footer-deps">
+        Esta aplicación web no carga librerías ni fuentes externas. Las dependencias externas del paquete Python
+        (<code>pint</code>, <code>sympy</code>, <code>pydantic</code>, <code>typer</code>, <code>rich</code>, <code>jinja2</code>, <code>pyyaml</code>, <code>networkx</code>)
+        conservan sus licencias originales.
+      </p>
+    </div>
+    <div class="lang-block" data-lang-block="en" hidden>
+      <p>
+        <strong>Public Domain — CC0 1.0 Universal:</strong>
+        The original work in this repository (source code, web application, examples, and documentation) is dedicated to the public domain under
+        <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0 Universal</a>
+        (<a href="LICENSE">view full legal text</a>).
+        <a href="https://github.com/lorenhey/engineering-calculation-report" target="_blank" rel="noopener noreferrer">GitHub repository</a>.
+      </p>
+      <p class="footer-deps">
+        This web application loads zero external libraries or fonts. External Python package dependencies
+        (<code>pint</code>, <code>sympy</code>, <code>pydantic</code>, <code>typer</code>, <code>rich</code>, <code>jinja2</code>, <code>pyyaml</code>, <code>networkx</code>)
+        retain their respective original licenses.
+      </p>
+    </div>
   </footer>
 
   <script src="js/ecr-presets.js"></script>

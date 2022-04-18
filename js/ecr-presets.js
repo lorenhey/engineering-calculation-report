@@ -16,7 +16,7 @@ const ECR_PRESETS = {
     organization: "Memoria de Cálculo — Ejemplo Técnico",
     project: "Eje de transmisión principal — Accionamiento 15 kW",
     revision: "Rev. 01",
-    date: "2026-10-19",
+    date: "2021-10-19",
     description:
       "Dimensionamiento y comprobación de resistencia a torsión pura de un eje circular macizo de acero al carbono acoplado a un motorreductor industrial de 15 kW.",
     assumptions: [
@@ -166,7 +166,7 @@ const ECR_PRESETS = {
     organization: "Memoria de Cálculo — Ejemplo Técnico",
     project: "Ramal de distribución de vapor saturado 7 bar (g) — DN 100 Sch 40",
     revision: "Rev. 01",
-    date: "2026-10-19",
+    date: "2021-10-19",
     description:
       "Cálculo de sección interior útil, caudal volumétrico y velocidad de circulación en una cañería de acero al carbono DN 100 (4 pulg) Sch 40 que transporta vapor saturado seco a 7 bar relativos.",
     assumptions: [
@@ -326,7 +326,7 @@ const ECR_PRESETS = {
     organization: "Memoria de Cálculo — Ejemplo Técnico",
     project: "Acumulador neumático cilíndrico vertical — 3000 L / 11,5 bar",
     revision: "Rev. 02",
-    date: "2026-10-19",
+    date: "2021-10-19",
     description:
       "Determinación del espesor mínimo requerido de una envolvente cilíndrica de pared delgada sometida a presión interna de diseño con eficiencia de junta soldada y sobreespesor de corrosión.",
     assumptions: [
@@ -444,7 +444,7 @@ const ECR_PRESETS = {
     organization: "Memoria de Cálculo — Ejemplo Técnico",
     project: "Circuito de recirculación de agua industrial — Línea DN 80",
     revision: "Rev. 01",
-    date: "2026-10-19",
+    date: "2021-10-19",
     description:
       "Evaluación de velocidad en tubería, número de Reynolds, factor de fricción turbulento (Swamee-Jain), pérdida de carga distribuida, altura manométrica total y potencia hidráulica neta.",
     assumptions: [
@@ -647,3 +647,313 @@ const ECR_PRESETS = {
     ]
   }
 };
+
+const ECR_PRESETS_EN = {
+  mechanical_torsion: {
+    title: "Solid circular shaft calculation under pure torsion",
+    discipline: "Mechanical Engineering — Machine Elements",
+    standard: "DIN 743 / Maximum shear stress criterion (Tresca)",
+    author: "Engineering Office — Mechanical Design",
+    reviewer: "Engineering Review",
+    approver: "Project Lead",
+    organization: "Calculation Report — Technical Example",
+    project: "Main transmission shaft — 15 kW drive",
+    revision: "Rev. 01",
+    description:
+      "Sizing and pure torsion strength check of a solid circular carbon-steel shaft coupled to a 15 kW industrial gearmotor.",
+    assumptions: {
+      A1: "Isotropic, homogeneous material operating in the linear elastic regime (Hooke's law).",
+      A2: "Uniform solid circular cross-section without geometric stress concentrators in the checked span.",
+      A3: "Secondary bending and axial loads are negligible compared to the nominal torque."
+    },
+    variables: {
+      P: {
+        descripcion: "Nominal power transmitted by the motor",
+        fuente: "Motor M-101 nameplate"
+      },
+      n: {
+        descripcion: "Shaft rotational speed",
+        fuente: "Drive catalog"
+      },
+      d: {
+        descripcion: "Nominal shaft diameter",
+        fuente: "Mechanical drawing MEC-042"
+      },
+      tau_adm: {
+        descripcion: "Allowable shear stress (SAE 1045 steel)",
+        fuente: "DIN 743 / safety factor S = 2.5"
+      },
+      omega: { descripcion: "Angular velocity" },
+      T: { descripcion: "Nominal transmitted torque" },
+      J: { descripcion: "Polar moment of inertia of the cross-section" },
+      tau_max: { descripcion: "Maximum outer-fiber shear stress" }
+    },
+    equations: {
+      vel_angular: { nombre: "Angular velocity" },
+      momento_torsor: { nombre: "Transmitted torque" },
+      momento_polar: { nombre: "Polar moment of inertia" },
+      tension_cortante: { nombre: "Maximum torsional shear stress" }
+    },
+    checks: {
+      check_tension: {
+        descripcion:
+          "Mechanical strength: maximum shear stress must be less than or equal to the allowable steel stress",
+        norma: "DIN 743 / Tresca"
+      }
+    }
+  },
+
+  steam_pipe_sizing: {
+    title: "Saturated steam pipe sizing and velocity check",
+    discipline: "Thermomechanical Engineering — Steam Distribution",
+    standard: "ASME B31.1 / Velocity criteria for saturated steam lines",
+    author: "Engineering Office — Utilities",
+    reviewer: "Process Review",
+    approver: "Project Lead",
+    organization: "Calculation Report — Technical Example",
+    project: "Saturated steam branch 7 bar (g) — DN 100 Sch 40",
+    revision: "Rev. 01",
+    description:
+      "Calculation of internal flow area, volumetric flow rate, and mean velocity in a DN 100 (4 in) Sch 40 carbon-steel pipe carrying dry saturated steam at 7 bar gauge.",
+    assumptions: {
+      A1: "Dry saturated steam (quality x = 0.98) with effective steady-state condensate trapping.",
+      A2: "Steady one-dimensional flow with constant mean density along the analyzed section.",
+      A3: "Design velocity limit for dry saturated steam: v_adm = 30 m/s to control erosion and water hammer."
+    },
+    variables: {
+      m_dot: {
+        descripcion: "Design steam mass flow rate",
+        fuente: "Plant thermal balance"
+      },
+      v_esp: {
+        descripcion: "Specific volume of saturated steam at 7 bar (g)",
+        fuente: "IAPWS-IF97 steam tables"
+      },
+      D_ext: {
+        descripcion: "Nominal outside diameter, 4 in Sch 40 pipe",
+        fuente: "ASME B36.10M"
+      },
+      espesor: {
+        descripcion: "Nominal Sch 40 wall thickness",
+        fuente: "ASME B36.10M"
+      },
+      v_adm: {
+        descripcion: "Maximum allowable saturated steam velocity",
+        fuente: "ASME B31.1 criterion / engineering practice"
+      },
+      d_int: { descripcion: "Internal flow diameter" },
+      Q_vol: { descripcion: "Hourly volumetric steam flow rate" },
+      Area: { descripcion: "Internal cross-sectional area" },
+      vel_flujo: { descripcion: "Mean steam flow velocity" }
+    },
+    equations: {
+      diametro_interior: { nombre: "Internal flow diameter" },
+      caudal_volumetrico: { nombre: "Volumetric steam flow rate" },
+      area_paso: { nombre: "Internal cross-sectional area" },
+      velocidad_vapor: { nombre: "Steam flow velocity" }
+    },
+    checks: {
+      check_velocidad: {
+        descripcion:
+          "Erosion and water hammer: saturated steam velocity must be less than or equal to the allowable velocity",
+        norma: "ASME B31.1"
+      }
+    }
+  },
+
+  pressure_vessel_asme: {
+    title: "Minimum cylindrical shell thickness under internal pressure",
+    discipline: "Pressure Vessel Engineering",
+    standard: "ASME Section VIII, Division 1, Paragraph UG-27(c)(1)",
+    author: "Engineering Office — Pressure Vessels",
+    reviewer: "Structural Review",
+    approver: "Project Lead",
+    organization: "Calculation Report — Technical Example",
+    project: "Vertical cylindrical air receiver — 3000 L / 11.5 bar",
+    revision: "Rev. 02",
+    description:
+      "Determination of the minimum required wall thickness for a thin-walled cylindrical shell under internal design pressure with welded joint efficiency and corrosion allowance.",
+    assumptions: {
+      A1: "Thin-walled cylindrical shell: t <= 0.5 · R and P <= 0.385 · S · E.",
+      A2: "Shell material: ASTM A516 Grade 70 carbon-steel plate at 50 °C.",
+      A3: "Longitudinal butt joint with spot radiography: joint efficiency E = 0.85 (ASME UW-12)."
+    },
+    variables: {
+      P_dis: {
+        descripcion: "Internal design gauge pressure",
+        fuente: "Process datasheet"
+      },
+      R_int: {
+        descripcion: "Inside radius of cylindrical shell",
+        fuente: "Design geometry"
+      },
+      S_adm: {
+        descripcion: "Allowable material stress (SA-516 Gr. 70)",
+        fuente: "ASME Section II Part D"
+      },
+      E_junta: {
+        descripcion: "Longitudinal welded joint efficiency",
+        fuente: "ASME UW-12 Type 1 (Spot)"
+      },
+      CA: {
+        descripcion: "Internal corrosion allowance",
+        fuente: "Wet compressed air service"
+      },
+      t_comercial: {
+        descripcion: "Selected commercial plate thickness",
+        fuente: "Standard rolled plate"
+      },
+      t_min_asme: {
+        descripcion: "Minimum required thickness per UG-27 (including corrosion allowance)"
+      }
+    },
+    equations: {
+      espesor_ug27: {
+        nombre: "Minimum shell thickness per ASME UG-27(c)(1)",
+        html_formula:
+          "<var>t</var><sub>min</sub> = <span class=\"m-frac\"><span class=\"m-num\"><var>P</var><sub>dis</sub> &middot; <var>R</var><sub>int</sub></span><span class=\"m-den\"><var>S</var><sub>adm</sub> &middot; <var>E</var><sub>junta</sub> &minus; 0.6 &middot; <var>P</var><sub>dis</sub></span></span> + <var>CA</var>"
+      }
+    },
+    checks: {
+      check_espesor: {
+        descripcion:
+          "Structural integrity: selected commercial thickness must be greater than or equal to the code minimum thickness",
+        norma: "ASME VIII Div. 1 UG-27"
+      }
+    }
+  },
+
+  pumping_head_loss: {
+    title: "Hydraulic pumping and pipe head loss calculation",
+    discipline: "Hydraulic Engineering and Fluid Mechanics",
+    standard: "Darcy-Weisbach / Swamee-Jain friction factor",
+    author: "Engineering Office — Fluids & Pumping",
+    reviewer: "Process Review",
+    approver: "Project Lead",
+    organization: "Calculation Report — Technical Example",
+    project: "Industrial water recirculation loop — DN 80 line",
+    revision: "Rev. 01",
+    description:
+      "Evaluation of pipe velocity, Reynolds number, turbulent friction factor (Swamee-Jain), distributed head loss, total dynamic head, and net hydraulic power.",
+    assumptions: {
+      A1: "Clean water at 25 °C (density rho = 997 kg/m³, kinematic viscosity nu = 1.0e-6 m²/s).",
+      A2: "New commercial steel pipe with absolute roughness eps = 0.045 mm in turbulent flow (Re > 4000).",
+      A3: "Standard gravity g = 9.80665 m/s²; input length represents total equivalent pipe length."
+    },
+    variables: {
+      Q_m3h: {
+        descripcion: "Continuous-service pumping flow rate",
+        fuente: "Process requirement"
+      },
+      D_mm: {
+        descripcion: "Pipe inside diameter",
+        fuente: "DN 80 pipe"
+      },
+      eps: {
+        descripcion: "Absolute wall roughness (commercial steel)",
+        fuente: "Moody roughness table"
+      },
+      L_m: {
+        descripcion: "Total equivalent pipe length",
+        fuente: "Piping isometric"
+      },
+      H_estatica: {
+        descripcion: "Geometric elevation difference (static head)",
+        fuente: "Site elevation survey"
+      },
+      rho: {
+        descripcion: "Water density at 25 °C",
+        fuente: "Thermophysical property"
+      },
+      nu: {
+        descripcion: "Kinematic viscosity of water at 25 °C",
+        fuente: "Thermophysical property"
+      },
+      v_flujo: { descripcion: "Mean fluid velocity in pipe" },
+      Re: { descripcion: "Reynolds number" },
+      f_darcy: { descripcion: "Darcy friction factor (Swamee-Jain)" },
+      hf_perdida: { descripcion: "Distributed friction head loss" },
+      H_manometrica: { descripcion: "Total dynamic head required" },
+      Pot_hidraulica: { descripcion: "Net hydraulic power transferred to fluid" }
+    },
+    equations: {
+      velocidad_tubo: { nombre: "Mean pipe velocity" },
+      num_reynolds: { nombre: "Reynolds number" },
+      factor_friccion: {
+        nombre: "Darcy friction factor (Swamee-Jain)",
+        html_formula:
+          "<var>f</var> = <span class=\"m-frac\"><span class=\"m-num\">0.25</span><span class=\"m-den\">[log<sub>10</sub>((<var>&varepsilon;</var>/<var>D</var>)/3.7 + 5.74/<var>Re</var><sup>0.9</sup>)]<sup>2</sup></span></span>"
+      },
+      perdida_darcy: { nombre: "Friction head loss (Darcy-Weisbach)" },
+      altura_manometrica: {
+        nombre: "Total dynamic head",
+        html_formula:
+          "<var>H</var><sub>man</sub> = <var>H</var><sub>est</sub> + <var>h</var><sub>f</sub>"
+      },
+      potencia_bomba: { nombre: "Net hydraulic power" }
+    },
+    checks: {
+      check_vel_hidraulica: {
+        descripcion:
+          "Water discharge velocity: must remain less than or equal to 2.5 m/s to control head loss and erosion",
+        norma: "Hydraulic Institute"
+      }
+    }
+  }
+};
+
+function getLocalizedPreset(presetKey, lang = "es") {
+  const base = ECR_PRESETS[presetKey];
+  if (!base) return null;
+  const copy = JSON.parse(JSON.stringify(base));
+  if (lang !== "en" || !ECR_PRESETS_EN[presetKey]) return copy;
+
+  const tr = ECR_PRESETS_EN[presetKey];
+  ["title", "discipline", "standard", "author", "reviewer", "approver", "organization", "project", "revision", "description"].forEach((k) => {
+    if (tr[k] !== undefined) copy[k] = tr[k];
+  });
+
+  if (tr.assumptions && Array.isArray(copy.assumptions)) {
+    copy.assumptions.forEach((a) => {
+      if (tr.assumptions[a.id]) a.desc = tr.assumptions[a.id];
+    });
+  }
+
+  if (tr.variables && Array.isArray(copy.variables)) {
+    copy.variables.forEach((v) => {
+      const vt = tr.variables[v.id];
+      if (vt) {
+        if (vt.descripcion) v.descripcion = vt.descripcion;
+        if (vt.fuente) v.fuente = vt.fuente;
+      }
+    });
+  }
+
+  if (tr.equations && Array.isArray(copy.equations)) {
+    copy.equations.forEach((eq) => {
+      const et = tr.equations[eq.id];
+      if (et) {
+        if (et.nombre) eq.nombre = et.nombre;
+        if (et.html_formula) eq.html_formula = et.html_formula;
+      }
+    });
+  }
+
+  if (tr.checks && Array.isArray(copy.checks)) {
+    copy.checks.forEach((chk) => {
+      const ct = tr.checks[chk.id];
+      if (ct) {
+        if (ct.descripcion) chk.descripcion = ct.descripcion;
+        if (ct.norma) chk.norma = ct.norma;
+      }
+    });
+  }
+
+  return copy;
+}
+
+if (typeof window !== "undefined") {
+  window.ECR_PRESETS = ECR_PRESETS;
+  window.ECR_PRESETS_EN = ECR_PRESETS_EN;
+  window.getLocalizedPreset = getLocalizedPreset;
+}

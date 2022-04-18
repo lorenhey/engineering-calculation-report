@@ -1,3 +1,7 @@
+"""Registro de unidades físicas basado en Pint para cálculos de ingeniería.
+/ Pint-based physical unit registry for engineering calculations.
+"""
+
 import pint
 
 # Create a default shared registry for the framework.

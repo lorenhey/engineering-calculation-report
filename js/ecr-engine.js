@@ -14,38 +14,48 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-function formatEngineeringNumber(val, maxFrac = 4) {
+function resolveActiveLang(lang) {
+  if (lang === "en" || lang === "es") return lang;
+  if (typeof window !== "undefined" && (window.ECR_LANG === "en" || window.ECR_LANG === "es")) {
+    return window.ECR_LANG;
+  }
+  return "es";
+}
+
+function formatEngineeringNumber(val, maxFrac = 4, lang) {
   if (val === null || val === undefined || Number.isNaN(val)) return "—";
   if (!Number.isFinite(val)) return val > 0 ? "∞" : "-∞";
+  const activeLang = resolveActiveLang(lang);
   const abs = Math.abs(val);
   if (abs === 0) return "0";
   if (abs < 1e-3 || abs >= 1e7) {
     const expStr = val.toExponential(3);
     const [mantissa, exponent] = expStr.split("e");
-    const mFormatted = mantissa.replace(".", ",");
+    const mFormatted = activeLang === "en" ? mantissa : mantissa.replace(".", ",");
     const expNum = parseInt(exponent, 10);
     return `${mFormatted} × 10^${expNum}`;
   }
-  return Number(val).toLocaleString("es-AR", {
+  return Number(val).toLocaleString(activeLang === "en" ? "en-US" : "es-AR", {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxFrac
   });
 }
 
-function formatEngineeringNumberHtml(val, maxFrac = 4) {
+function formatEngineeringNumberHtml(val, maxFrac = 4, lang) {
   if (val === null || val === undefined || Number.isNaN(val)) return "&mdash;";
   if (!Number.isFinite(val)) return val > 0 ? "&infin;" : "&minus;&infin;";
+  const activeLang = resolveActiveLang(lang);
   const abs = Math.abs(val);
   if (abs === 0) return "0";
   if (abs < 1e-3 || abs >= 1e7) {
     const expStr = val.toExponential(3);
     const [mantissa, exponent] = expStr.split("e");
-    const mFormatted = mantissa.replace(".", ",");
+    const mFormatted = activeLang === "en" ? mantissa : mantissa.replace(".", ",");
     const expNum = parseInt(exponent, 10);
     return `${mFormatted} &times; 10<sup>${expNum}</sup>`;
   }
   return escapeHtml(
-    Number(val).toLocaleString("es-AR", {
+    Number(val).toLocaleString(activeLang === "en" ? "en-US" : "es-AR", {
       minimumFractionDigits: 0,
       maximumFractionDigits: maxFrac
     })
@@ -203,7 +213,12 @@ class UnitRegistry {
     const u2 = this.normalizeUnitKey(toUnit);
     if (u1 === u2) return val;
     if (!this.areDimensionsEqual(u1, u2)) {
-      throw new Error(`Incompatibilidad dimensional entre '${fromUnit}' y '${toUnit}'.`);
+      const activeLang = resolveActiveLang();
+      throw new Error(
+        activeLang === "en"
+          ? `Dimensional incompatibility between '${fromUnit}' and '${toUnit}'.`
+          : `Incompatibilidad dimensional entre '${fromUnit}' y '${toUnit}'.`
+      );
     }
     const baseVal = this.toBase(val, u1);
     return this.fromBase(baseVal, u2);
@@ -273,8 +288,9 @@ class MathFormatter {
 }
 
 class EcrEngine {
-  constructor(projectDef) {
+  constructor(projectDef, options = {}) {
     this.project = JSON.parse(JSON.stringify(projectDef));
+    this.lang = resolveActiveLang(options.lang);
     this.variables = {};
     this.equations = {};
     this.checks = [];
@@ -284,6 +300,10 @@ class EcrEngine {
     this.warnings = [];
 
     this._init();
+  }
+
+  _isEn() {
+    return resolveActiveLang(this.lang) === "en";
   }
 
   _init() {
@@ -355,7 +375,11 @@ class EcrEngine {
     Object.values(this.equations).forEach((eq) => {
       const outVar = eq.output_var;
       if (!this.variables[outVar]) {
-        throw new Error(`La ecuación '${eq.nombre || eq.id}' refiere a la variable no declarada '${outVar}'.`);
+        throw new Error(
+          this._isEn()
+            ? `Equation '${eq.nombre || eq.id}' references undeclared variable '${outVar}'.`
+            : `La ecuación '${eq.nombre || eq.id}' refiere a la variable no declarada '${outVar}'.`
+        );
       }
       const inVars = this.extractDependencies(eq.expresion);
       inVars.forEach((inVar) => {
@@ -384,7 +408,9 @@ class EcrEngine {
     if (sorted.length < nodes.size) {
       const cycleNodes = Array.from(nodes).filter((n) => inDegree[n] > 0);
       throw new Error(
-        `Dependencia circular detectada entre las variables: ${cycleNodes.join(" → ")}. El cálculo no puede evaluarse.`
+        this._isEn()
+          ? `Circular dependency detected among variables: ${cycleNodes.join(" → ")}. Calculation cannot be evaluated.`
+          : `Dependencia circular detectada entre las variables: ${cycleNodes.join(" → ")}. El cálculo no puede evaluarse.`
       );
     }
 
@@ -433,7 +459,11 @@ class EcrEngine {
       try {
         this._evaluateEquation(eq);
       } catch (err) {
-        this.errors.push(`Error en '${eq.nombre || eq.id}': ${err.message}`);
+        this.errors.push(
+          this._isEn()
+            ? `Error in '${eq.nombre || eq.id}': ${err.message}`
+            : `Error en '${eq.nombre || eq.id}': ${err.message}`
+        );
       }
     });
 
@@ -444,7 +474,13 @@ class EcrEngine {
   _evaluateEquation(eq) {
     const outSym = eq.output_var;
     const targetVar = this.variables[outSym];
-    if (!targetVar) throw new Error(`Variable de salida '${outSym}' no declarada.`);
+    if (!targetVar) {
+      throw new Error(
+        this._isEn()
+          ? `Output variable '${outSym}' is not declared.`
+          : `Variable de salida '${outSym}' no declarada.`
+      );
+    }
 
     const rhs = eq.expresion.includes("=")
       ? eq.expresion.split("=").slice(1).join("=").trim()
@@ -452,7 +488,11 @@ class EcrEngine {
 
     // Basic syntactic allowlist check before evaluation
     if (/[;{}\[\]`$\\]|window|document|eval|Function|constructor|proto/i.test(rhs)) {
-      throw new Error("La expresión contiene tokens no permitidos.");
+      throw new Error(
+        this._isEn()
+          ? "Expression contains disallowed tokens."
+          : "La expresión contiene tokens no permitidos."
+      );
     }
 
     const deps = this.extractDependencies(rhs);
@@ -462,7 +502,11 @@ class EcrEngine {
     deps.forEach((sym) => {
       const v = this.variables[sym];
       if (v.current_value === null || v.current_value === undefined || Number.isNaN(v.current_value)) {
-        throw new Error(`La variable '${sym}' no posee un valor numérico válido.`);
+        throw new Error(
+          this._isEn()
+            ? `Variable '${sym}' does not have a valid numeric value.`
+            : `La variable '${sym}' no posee un valor numérico válido.`
+        );
       }
       contextDeclared[sym] = v.current_value;
       contextSI[sym] = UnitRegistry.toBase(v.current_value, v.unidad);
@@ -493,7 +537,11 @@ class EcrEngine {
 
     const resultSI = evalFunc(...helperVals, ...Object.values(contextSI));
     if (typeof resultSI !== "number" || !Number.isFinite(resultSI)) {
-      throw new Error("El resultado evaluado no es un número finito (verifique divisores nulos o argumentos).");
+      throw new Error(
+        this._isEn()
+          ? "Evaluated result is not a finite number (check zero divisors or arguments)."
+          : "El resultado evaluado no es un número finito (verifique divisores nulos o argumentos)."
+      );
     }
 
     const targetUnit = targetVar.unidad || eq.output_unit || "";
@@ -525,8 +573,8 @@ class EcrEngine {
         const baseLbl = uInfo.baseLabel && uInfo.baseLabel !== "—" ? ` ${escapeHtml(uInfo.baseLabel)}` : "";
         if (Math.abs(uInfo.factor - 1.0) > 1e-12) usesNonBaseInput = true;
 
-        const declToken = `(${formatEngineeringNumberHtml(contextDeclared[sym], 4)}<span class="m-unit">${unitLbl}</span>)`;
-        const siToken = `(${formatEngineeringNumberHtml(contextSI[sym], 4)}<span class="m-unit">${baseLbl}</span>)`;
+        const declToken = `(${formatEngineeringNumberHtml(contextDeclared[sym], 4, this.lang)}<span class="m-unit">${unitLbl}</span>)`;
+        const siToken = `(${formatEngineeringNumberHtml(contextSI[sym], 4, this.lang)}<span class="m-unit">${baseLbl}</span>)`;
         const regex = new RegExp(`\\b${sym}\\b`, "g");
         substDeclared = substDeclared.replace(regex, declToken);
         substSI = substSI.replace(regex, siToken);
@@ -566,17 +614,19 @@ class EcrEngine {
         rhsUnit = rhsObj.unidad;
         rhsSI = rhsVal !== null ? UnitRegistry.toBase(rhsVal, rhsUnit) : NaN;
         const rLbl = UnitRegistry.getUnitInfo(rhsUnit).label;
-        rhsLabel = `${chk.rhs_var} (${formatEngineeringNumber(rhsVal, 3)}${rLbl && rLbl !== "—" ? " " + rLbl : ""})`;
+        rhsLabel = `${chk.rhs_var} (${formatEngineeringNumber(rhsVal, 3, this.lang)}${rLbl && rLbl !== "—" ? " " + rLbl : ""})`;
         if (!UnitRegistry.areDimensionsEqual(lhsUnit, rhsUnit)) {
           this.warnings.push(
-            `Verificación '${chk.id}': dimensiones incompatibles entre '${chk.lhs_var}' (${lhsUnit}) y '${chk.rhs_var}' (${rhsUnit}).`
+            this._isEn()
+              ? `Check '${chk.id}': incompatible dimensions between '${chk.lhs_var}' (${lhsUnit}) and '${chk.rhs_var}' (${rhsUnit}).`
+              : `Verificación '${chk.id}': dimensiones incompatibles entre '${chk.lhs_var}' (${lhsUnit}) y '${chk.rhs_var}' (${rhsUnit}).`
           );
         }
       } else if (chk.rhs_val !== undefined) {
         rhsVal = Number(chk.rhs_val);
         rhsSI = UnitRegistry.toBase(rhsVal, rhsUnit);
         const rLbl = UnitRegistry.getUnitInfo(rhsUnit).label;
-        rhsLabel = `${formatEngineeringNumber(rhsVal, 3)}${rLbl && rLbl !== "—" ? " " + rLbl : ""}`;
+        rhsLabel = `${formatEngineeringNumber(rhsVal, 3, this.lang)}${rLbl && rLbl !== "—" ? " " + rLbl : ""}`;
       }
 
       let isPass = false;
@@ -613,7 +663,7 @@ class EcrEngine {
       chk.is_pass = isPass;
       chk.margin_pct = margin;
       chk.safety_factor = safetyFactor;
-      chk.status = isPass ? "CONFORME" : "NO CONFORME";
+      chk.status = this._isEn() ? (isPass ? "PASS" : "FAIL") : (isPass ? "CONFORME" : "NO CONFORME");
     });
   }
 }

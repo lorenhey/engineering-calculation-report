@@ -156,7 +156,16 @@ pre {
   color: var(--fg-muted);
 }
 
-/* Theme Switcher (Sistema / Oscuro / Claro) */
+/* Header Controls (Language ES/EN + Theme Switcher) */
+.header-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  flex-shrink: 0;
+}
+
+.lang-switcher,
 .theme-switcher {
   display: inline-flex;
   align-items: center;
@@ -171,6 +180,7 @@ pre {
   margin-right: 0.5rem;
 }
 
+.lang-btn,
 .theme-btn {
   appearance: none;
   background: var(--bg);
@@ -183,20 +193,28 @@ pre {
   margin-left: -1px;
 }
 
+.lang-btn:first-of-type,
 .theme-btn:first-of-type {
   margin-left: 0;
 }
 
+.lang-btn:hover,
 .theme-btn:hover {
   background-color: var(--bg-hover);
 }
 
+.lang-btn.active,
 .theme-btn.active {
   background-color: var(--fg);
   color: var(--bg);
   font-weight: 700;
 }
 
+.lang-block[hidden] {
+  display: none !important;
+}
+
+.lang-btn:focus-visible,
 .theme-btn:focus-visible,
 .btn-tool:focus-visible,
 .nav-tab-btn:focus-visible,
